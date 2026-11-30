@@ -17,6 +17,7 @@ node_modules/
 # Local documentation and development data
 docs/
 *.md
+!/README.md
 *.mdx
 *.rst
 .pi/
