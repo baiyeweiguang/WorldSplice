@@ -1,0 +1,22 @@
+{
+  "name": "worldsplice-world-game",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "exports": {
+    "./simulation": "./simulation.ts",
+    "./client": "./client.ts"
+  },
+  "scripts": {
+    "build": "node build-preset.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "@jitl/quickjs-wasmfile-release-sync": "0.31.0",
+    "quickjs-emscripten-core": "0.31.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

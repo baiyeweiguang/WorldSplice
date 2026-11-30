@@ -1,0 +1,8 @@
+{
+  "libraries": {
+    "physics": "vendor/physics.js"
+  },
+  "files": {
+    "rule_vm": "vendor/quickjs.wasm"
+  }
+}

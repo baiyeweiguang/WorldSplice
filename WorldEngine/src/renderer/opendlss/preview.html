@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WorldSplice · OpenDLSS-NR</title>
+<style>body{margin:0;background:#18191c;color:#eee;font:16px system-ui,sans-serif}main{max-width:960px;margin:5vh auto;padding:0 18px}h1{font-size:1.25rem}canvas{width:100%;height:auto;background:#101115;image-rendering:pixelated}output{display:block;margin:12px 0}</style>
+<main><h1>OpenDLSS-NR 实时输出</h1><canvas width="320" height="180"></canvas><output>连接中…</output></main>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),label=document.querySelector('output');
+let info;
+function connect(){
+ const ws=new WebSocket('ws://'+location.host+'/rgb');ws.binaryType='arraybuffer';
+ ws.onmessage=({data})=>{
+   const n=new DataView(data).getUint32(0,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,n)));
+   const rgb=new Uint8Array(data,4+n);
+   if(canvas.width!==h.width||canvas.height!==h.height){canvas.width=h.width;canvas.height=h.height;}
+   if(info?.width!==h.width||info?.height!==h.height)info=ctx.createImageData(h.width,h.height);
+   for(let i=0,j=0;i<rgb.length;i+=3,j+=4){
+     info.data[j]=rgb[i];info.data[j+1]=rgb[i+1];info.data[j+2]=rgb[i+2];info.data[j+3]=255;
+   }
+   ctx.putImageData(info,0,0);
+ };
+ ws.onclose=()=>setTimeout(connect,1000);
+}
+connect();
+async function status(){
+ try{
+   const s=await(await fetch('/status')).json(), f=s.last;
+   const messages={'connecting':'连接输入流','source-disconnected':'等待 WorldSplice 服务','waiting-for-publisher':'等待游戏发布帧','waiting-for-rgb-motion':'请选择包含 RGB 和 motion 的采集预设','worker-error':'GPU 连接失败，重试中','invalid-input':'输入帧无效','rendering':'GPU 处理中','streaming':'已发布'};
+   label.textContent=(s.state==='source-idle'?'等待新的 G-buffer 帧':messages[s.state]??s.state)+(f?' · 帧 '+f.frame+' · tick '+f.tick+' · 往返 '+f.roundTripMs+' ms · '+Math.floor((Date.now()-Date.parse(f.publishedAt))/1000)+' 秒前':'');
+ }catch{label.textContent='节点连接中断';}
+ setTimeout(status,1000);
+}status();
+</script></html>
