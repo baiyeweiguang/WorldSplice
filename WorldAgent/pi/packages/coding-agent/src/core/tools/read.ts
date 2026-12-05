@@ -1,13 +1,10 @@
-import { join } from "node:path";
 import type { ImageContent, ModelImageResizeOptions, TextContent } from "@earendil-works/pi-ai";
 import { constants } from "fs";
 import { access as fsAccess, open as fsOpen, readFile as fsReadFile } from "fs/promises";
 import { type Static, Type } from "typebox";
 import { TextDecoder } from "util";
-import { getDocsPath } from "../../config.ts";
 import { processImage } from "../../utils/image-process.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
-import { pathsEqual } from "../../utils/paths.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { resolveReadPathAsync } from "./path-utils.ts";
 import { readRenderers } from "./renderers/read.ts";
@@ -237,8 +234,6 @@ export function createReadToolDefinition(
 	const autoResizeImages = options?.autoResizeImages ?? true;
 	const fallbackResizeOptions = options?.resizeOptions;
 	const workspaceRead: ReadOperations | undefined = workspaceOperations()?.read;
-	// 网页会话需要单独定位随 Pi 打包的 world-state Skill 正文。
-	const worldSkillPath = workspaceRead ? join(getDocsPath(), "skills", "world-state", "SKILL.md") : undefined;
 	return {
 		name: "read",
 		label: "read",
@@ -270,14 +265,8 @@ export function createReadToolDefinition(
 
 					(async () => {
 						try {
-							const resolvedPath = await resolveReadPathAsync(path, ctx?.cwd || cwd);
-							// The sandboxed agent can read this bundled instruction file through Pi.
-							const bundledSkill =
-								worldSkillPath && pathsEqual(resolvedPath, worldSkillPath) ? worldSkillPath : undefined;
-							const absolutePath = bundledSkill ?? resolvedPath;
-							const ops = bundledSkill
-								? defaultReadOperations
-								: (workspaceRead ?? options?.operations ?? defaultReadOperations);
+							const absolutePath = await resolveReadPathAsync(path, ctx?.cwd || cwd);
+							const ops = workspaceRead ?? options?.operations ?? defaultReadOperations;
 							if (aborted) return;
 							// Check if file exists and is readable.
 							await ops.access(absolutePath);

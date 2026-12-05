@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
 import { WebSocket } from "ws";
-import { createWorldToolDefinitions } from "../../WorldAgent/packages/coding-agent/dist/core/tools/world-state.js";
+import { createWorldToolDefinitions } from "../../WorldAgent/pi/packages/coding-agent/dist/core/tools/world-state.js";
 import { agentApi } from "../src/browser/server/agent-api.ts";
 import { decodeLiveFrame } from "../src/live-gbuffer.ts";
 import { browserDeps } from "../src/browser/server/browser-deps.ts";

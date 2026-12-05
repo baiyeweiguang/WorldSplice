@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
-import type { initializeWorldSession, prepareWorldForChat } from "../../../../WorldAgent/packages/coding-agent/dist/index.js";
+import type { initializeWorldSession, prepareWorldForChat } from "../../../../WorldAgent/pi/packages/coding-agent/dist/index.js";
 import { writeJson } from "../../cli/files.ts";
 import { recordsRoot } from "../../world-library.ts";
 import { piSdkUrl } from "./pi-sdk.ts";
@@ -30,7 +30,7 @@ export async function createWorld(project:string, input:{description:string}, si
     await promisify(execFile)(shell,["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",
       join(project,"WorldEngine/native/setup-world.ps1"),"-World",id,"-WorldsRoot",parent,"-Records",join(records,id),"-Initializing"],{
       windowsHide:true,signal,timeout:180000,env:{...process.env,PSModulePath:join(dirname(shell),"Modules")}});
-    const sdkPath = join(project, "WorldAgent/packages/coding-agent/dist/bundle/index.js");
+    const sdkPath = join(project, "WorldAgent/pi/packages/coding-agent/dist/bundle/index.js");
     const sdk = await import(await piSdkUrl(sdkPath)) as {
       prepareWorldForChat: typeof prepareWorldForChat;
       initializeWorldSession: typeof initializeWorldSession;

@@ -91,7 +91,7 @@ function excerpt(text: string) {
 }
 
 // The engine supplies templates and the compiler, never the destination directory.
-const engine = () => resolve(getPackageDir(), "../../../WorldEngine");
+const engine = () => resolve(getPackageDir(), "../../../../WorldEngine");
 
 export async function assertUninitialized(cwd: string) {
 	const metadata = await lstat(join(cwd, ".worldsplice")).catch((error: NodeJS.ErrnoException) => {

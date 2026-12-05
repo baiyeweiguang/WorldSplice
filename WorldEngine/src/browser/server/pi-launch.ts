@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -5,9 +7,30 @@ import { worldRecords } from "../../world-library.ts";
 
 const DEFAULT_WEB_ACCESS_EXTENSION = "https://github.com/nicobailon/pi-web-access.git@f5a745af5bf7c81fa55d47bf86c4afa25ac870e8";
 
+const granted = new Set<string>();
+
+// Existing worlds predate the shared skills directory. Grant their own profile
+// inherited read/execute rights when the host first launches either Pi client.
+function grantSkills(skills: string, workspace: string, runner: string) {
+  if (process.platform !== "win32" || !existsSync(runner) || !existsSync(skills)) return;
+  const profile = createHash("sha256").update(workspace.toLowerCase()).digest("base64url");
+  const key = skills + "|" + profile;
+  if (granted.has(key)) return;
+  if (!lstatSync(skills).isDirectory()) throw Error("Invalid skills directory");
+  const options = { windowsHide: true, encoding: "utf8" as const, timeout: 15000 };
+  const sid = execFileSync(runner, ["sid", profile], options).trim();
+  if (!/^S-1-15-2(-\d+)+$/.test(sid)) throw Error("Invalid world profile");
+  execFileSync(join(process.env.SystemRoot!, "System32/icacls.exe"),
+    [skills, "/grant:r", `*${sid}:(OI)(CI)(RX)`], options);
+  granted.add(key);
+}
+
 /** 集中生成网页聊天和终端共用的 Pi 启动参数、会话目录与工作区环境。 */
 export function piLaunch(project: string, workspace: string, env: Record<string, string>) {
-  const bundle = join(project, "WorldAgent", "packages", "coding-agent", "dist", "bundle");
+  const bundle = join(project, "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
+  const skills = join(project, "WorldAgent", "skills");
+  const runner = join(project, "harness-data", "bin", "WorkspaceRunner.exe");
+  grantSkills(skills, workspace, runner);
   const sessions = join(worldRecords(project, workspace), "sessions");
   mkdirSync(sessions, { recursive: true });
   // The browser runtime may run as a restricted account that cannot write the
@@ -29,7 +52,8 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
     PI_CODING_AGENT_DIR: agentDir,
     npm_config_cache: npmCache,
     WORLDSPLICE_WORKSPACE: workspace,
-    WORLDSPLICE_RUNNER: join(project, "harness-data", "bin", "WorkspaceRunner.exe"),
+    WORLDSPLICE_RUNNER: runner,
+    WORLDSPLICE_SKILLS: skills,
   };
   const runtime = join(worldRecords(project, workspace), "runtime.txt");
   return {

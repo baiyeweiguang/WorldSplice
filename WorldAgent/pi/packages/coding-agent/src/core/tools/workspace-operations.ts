@@ -57,9 +57,13 @@ export function createWorkspaceOperations(workspace: string, runner: string) {
 		});
 	}
 	/** 先检查路径是否位于当前工作区，再转换为 PowerShell 字面量。 */
-	function workspaceFile(file: string) {
-		const rel = relative(workspace!, file);
-		if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
+	function within(root: string, file: string) {
+		const rel = relative(root, file);
+		return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+	}
+	function workspaceFile(file: string, reading = false) {
+		const skills = process.env.WORLDSPLICE_SKILLS;
+		if (!within(workspace, file) && !(reading && skills && within(skills, file)))
 			throw new Error("Outside the active workspace");
 		return literal(file);
 	}
@@ -69,7 +73,7 @@ export function createWorkspaceOperations(workspace: string, runner: string) {
 			(
 				await run(
 					powershell,
-					`[Console]::Write([Convert]::ToBase64String([IO.File]::ReadAllBytes(${workspaceFile(file)})))`,
+					`[Console]::Write([Convert]::ToBase64String([IO.File]::ReadAllBytes(${workspaceFile(file, true)})))`,
 				)
 			).toString(),
 			"base64",
@@ -85,7 +89,7 @@ export function createWorkspaceOperations(workspace: string, runner: string) {
 		);
 	};
 	const access = async (file: string) => {
-		await run(powershell, `[IO.File]::OpenRead(${workspaceFile(file)}).Dispose()`);
+		await run(powershell, `[IO.File]::OpenRead(${workspaceFile(file, true)}).Dispose()`);
 	};
 	const mkdir = async (dir: string) => {
 		await run(powershell, `[void][IO.Directory]::CreateDirectory(${workspaceFile(dir)})`);

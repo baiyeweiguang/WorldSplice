@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { detectCapabilities, getTerminalColorMode, type TerminalColorMode } from "@earendil-works/pi-tui";
 import chalk from "chalk";
-import { APP_NAME, CONFIG_DIR_NAME, getDocsPath } from "../config.ts";
+import { APP_NAME, CONFIG_DIR_NAME, getPackageDir } from "../config.ts";
 import { loadThemeFromPath, type Theme } from "../modes/interactive/theme/theme.ts";
 import type { ResourceDiagnostic } from "./diagnostics.ts";
 
@@ -654,10 +654,10 @@ export class DefaultResourceLoader implements ResourceLoader {
 		const skillPaths = this.noSkills
 			? this.mergePaths(cliEnabledSkills, this.additionalSkillPaths)
 			: this.mergePaths([...cliEnabledSkills, ...enabledSkills], this.additionalSkillPaths);
-		const builtinWorldStateSkill = join(getDocsPath(), "skills", "world-state", "SKILL.md");
-		if (!this.noSkills && existsSync(builtinWorldStateSkill)) {
-			skillPaths.push(builtinWorldStateSkill);
-			metadataByPath.set(builtinWorldStateSkill, { source: "builtin", scope: "temporary", origin: "top-level" });
+		const worldSkills = process.env.WORLDSPLICE_SKILLS ?? join(getPackageDir(), "../../../skills");
+		if (!this.noSkills && existsSync(worldSkills)) {
+			skillPaths.push(worldSkills);
+			metadataByPath.set(worldSkills, { source: "builtin", scope: "temporary", origin: "top-level" });
 		}
 
 		this.lastSkillPaths = skillPaths;

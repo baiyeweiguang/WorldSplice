@@ -13,8 +13,8 @@ WorldSplice 把可交互的 Three.js 世界、能编辑世界源码的 Pi Agent�
 ```powershell
 git clone https://github.com/baiyeweiguang/WorldSplice.git
 cd WorldSplice
-npm.cmd --prefix WorldAgent ci --ignore-scripts
-npm.cmd --prefix WorldAgent run build:offline
+npm.cmd --prefix WorldAgent/pi ci --ignore-scripts
+npm.cmd --prefix WorldAgent/pi run build:offline
 npm.cmd --prefix WorldEngine ci
 ```
 

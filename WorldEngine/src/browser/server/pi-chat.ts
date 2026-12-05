@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { z } from "zod";
-import type { RpcExtensionUIRequest, RpcExtensionUIResponse } from "../../../../WorldAgent/packages/coding-agent/dist/index.js";
+import type { RpcExtensionUIRequest, RpcExtensionUIResponse } from "../../../../WorldAgent/pi/packages/coding-agent/dist/index.js";
 import { piSdkUrl } from "./pi-sdk.ts";
 import type { ChatEntry, ChatEvent, ChatMessage, ChatQuestion, ChatStatus } from "../protocol.ts";
 import { piLaunch } from "./pi-launch.ts";
