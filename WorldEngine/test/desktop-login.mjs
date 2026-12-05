@@ -18,6 +18,12 @@ const env = { ...process.env, WORLDSPLICE_HOME: home, NO_PROXY: "localhost,127.0
 delete env.PI_OFFLINE;
 delete env.WORLDSPLICE_DATA_HOME;
 delete env.PI_CODING_AGENT_DIR;
+if (env.WORLDSPLICE_TEST_PACKAGE) {
+  for (const key of Object.keys(env))
+    if (key.toLowerCase() === "path" || (key.startsWith("WORLDSPLICE_") && key !== "WORLDSPLICE_HOME"))
+      delete env[key];
+  env.PATH = join(env.SystemRoot, "System32") + ";" + env.SystemRoot;
+}
 const app = await _electron.launch({
   executablePath: executable,
   env,

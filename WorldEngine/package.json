@@ -17,6 +17,7 @@
     "render": "node src/cli/render.ts",
     "desktop:test": "node test/desktop-home.mjs && node test/desktop-smoke.mjs",
     "desktop:dev": "node scripts/package-desktop.mjs --dev",
+    "desktop:portable": "npm run desktop:pack && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/portable.ps1",
     "desktop:pack": "npm run build && node scripts/package-desktop.mjs"
   },
   "dependencies": {

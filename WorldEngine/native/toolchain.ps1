@@ -1,17 +1,8 @@
-# Install immutable host-owned runtimes. Only the host fetches pinned archives.
-function Install-WorldToolchain($project, $bin) {
-  $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-  $version = & $node -p 'process.versions.node'
-  if ($version -notmatch '^24\.\d+\.\d+$' -or (& $node -p 'process.arch') -ne 'x64') { throw 'Expected x64 Node 24' }
-  $key = "node-$version-python-3.13.12-pillow-12.2.0-v1"
-  $homePath = Join-Path $bin "runtimes\$key"
-  if (Test-Path -LiteralPath "$homePath\ready") { return $key }
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
-  $cache = if ($env:WORLDSPLICE_RUNTIME_CACHE) { $env:WORLDSPLICE_RUNTIME_CACHE } else { Join-Path $project 'harness-data\runtime-cache' }
-  New-Item -ItemType Directory -Force -Path $cache,"$bin\runtimes" | Out-Null
+function Get-WorldArchives([string]$cache, [switch]$Bundled) {
   function Archive($url,$hash) {
     $file = Join-Path $cache $hash
     if (!(Test-Path -LiteralPath $file)) {
+      if ($Bundled) { throw "Missing bundled runtime: $hash" }
       $tmp = "$file.$([guid]::NewGuid()).tmp"
       try {
         $ProgressPreference = 'SilentlyContinue'
@@ -25,6 +16,23 @@ function Install-WorldToolchain($project, $bin) {
   }
   $py = Archive 'https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip' '76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0'
   $pillow = Archive 'https://files.pythonhosted.org/packages/3f/82/8a3739a5e470b3c6cbb1d21d315800d8e16bff503d1f16b03a4ec3212786/pillow-12.2.0-cp313-cp313-win_amd64.whl' '390ede346628ccc626e5730107cde16c42d3836b89662a115a921f28440e6a3b'
+  return $py,$pillow
+}
+
+# Install immutable host-owned runtimes. Only the host fetches pinned archives.
+function Install-WorldToolchain($project, $bin) {
+  $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+  $version = & $node -p 'process.versions.node'
+  if ($version -notmatch '^24\.\d+\.\d+$' -or (& $node -p 'process.arch') -ne 'x64') { throw 'Expected x64 Node 24' }
+  $key = "node-$version-python-3.13.12-pillow-12.2.0-v1"
+  $homePath = Join-Path $bin "runtimes\$key"
+  if (Test-Path -LiteralPath "$homePath\ready") { return $key }
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $cache = if ($env:WORLDSPLICE_RUNTIME_CACHE) { $env:WORLDSPLICE_RUNTIME_CACHE } else { Join-Path $project 'harness-data\runtime-cache' }
+  New-Item -ItemType Directory -Force -Path $cache,"$bin\runtimes" | Out-Null
+  $bundled = if ($env:WORLDSPLICE_RESOURCES) { Join-Path $env:WORLDSPLICE_RESOURCES "toolchain" }
+  if ($bundled -and (Test-Path -LiteralPath $bundled)) { $py,$pillow = Get-WorldArchives $bundled -Bundled }
+  else { $py,$pillow = Get-WorldArchives $cache }
   $stage = Join-Path "$bin\runtimes" ([guid]::NewGuid().ToString())
   New-Item -ItemType Directory -Path $stage | Out-Null
   try {

@@ -6,7 +6,7 @@ import { folderError } from "../world/folder-name.ts";
 import { app, BrowserWindow, Menu, ipcMain, dialog, shell, session } from "electron";
 import { existsSync, mkdirSync, appendFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join, resolve } from "node:path";
+import { dirname, delimiter, join, resolve } from "node:path";
 import { launch } from "./host-process.ts";
 import { InvalidWorld, projectStore, type Project } from "./projects.ts";
 import { pathToFileURL } from "node:url";
@@ -15,6 +15,8 @@ app.setName("WorldSplice");
 const dev = !app.isPackaged;
 const resources = dev ? resolve(__dirname, "../../..") : join(process.resourcesPath, "runtime");
 const node = dev ? process.env.WORLDSPLICE_DEV_NODE! : join(resources, "node.exe");
+// Pi RPC starts node by name, including on the home page before the workspace host exists.
+process.env.PATH = dirname(node) + delimiter + (process.env.PATH ?? "");
 const legacy = app.getPath("userData");
 const profile = userHome();
 mkdirSync(profile, { recursive: true });

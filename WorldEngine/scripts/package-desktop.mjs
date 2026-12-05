@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 if (process.platform !== "win32" || process.arch !== "x64" || !process.version.startsWith("v24."))
   throw Error("Requires Windows x64 and Node 24");
 process.chdir(path.resolve(import.meta.dirname, ".."));
+if (process.env.WORLDSPLICE_TEST_PACKAGE) throw Error("Unset WORLDSPLICE_TEST_PACKAGE when packaging");
 const electron = require("electron");
 const version = require("../package.json").version;
 function copy(from, to) {
@@ -120,6 +121,7 @@ if (process.argv.includes("--dev")) {
     if (f && fs.existsSync("../" + f) && !f.startsWith("WorldEngine/src/desktop/") && !f.includes("/test/"))
       include(f);
   for (const f of [
+    pi + "/LICENSE",
     "WorldEngine/package.json",
     "WorldEngine/dist",
     agent + "/package.json",
