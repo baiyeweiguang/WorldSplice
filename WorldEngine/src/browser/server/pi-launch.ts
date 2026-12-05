@@ -11,17 +11,17 @@ const granted = new Set<string>();
 
 // Existing worlds predate the shared skills directory. Grant their own profile
 // inherited read/execute rights when the host first launches either Pi client.
-function grantSkills(skills: string, workspace: string, runner: string) {
-  if (process.platform !== "win32" || !existsSync(runner) || !existsSync(skills)) return;
+function grantReadExecute(directory: string, workspace: string, runner: string) {
+  if (process.platform !== "win32" || !existsSync(runner) || !existsSync(directory)) return;
   const profile = createHash("sha256").update(workspace.toLowerCase()).digest("base64url");
-  const key = skills + "|" + profile;
+  const key = directory + "|" + profile;
   if (granted.has(key)) return;
-  if (!lstatSync(skills).isDirectory()) throw Error("Invalid skills directory");
+  if (!lstatSync(directory).isDirectory()) throw Error("Invalid shared module directory");
   const options = { windowsHide: true, encoding: "utf8" as const, timeout: 15000 };
   const sid = execFileSync(runner, ["sid", profile], options).trim();
   if (!/^S-1-15-2(-\d+)+$/.test(sid)) throw Error("Invalid world profile");
   execFileSync(join(process.env.SystemRoot!, "System32/icacls.exe"),
-    [skills, "/grant:r", `*${sid}:(OI)(CI)(RX)`], options);
+    [directory, "/grant:r", `*${sid}:(OI)(CI)(RX)`], options);
   granted.add(key);
 }
 
@@ -30,7 +30,8 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
   const bundle = join(project, "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
   const skills = join(project, "WorldAgent", "skills");
   const runner = join(project, "harness-data", "bin", "WorkspaceRunner.exe");
-  grantSkills(skills, workspace, runner);
+  grantReadExecute(skills, workspace, runner);
+  grantReadExecute(join(project, "WorldEngine", "src", "coordinates"), workspace, runner);
   const sessions = join(worldRecords(project, workspace), "sessions");
   mkdirSync(sessions, { recursive: true });
   // The browser runtime may run as a restricted account that cannot write the

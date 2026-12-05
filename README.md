@@ -36,6 +36,12 @@ npm.cmd --prefix WorldEngine run dev
 - 在已有世界的聊天框选择资料并描述修改目标。「按描述增改」用于添加或调整指定物体。「整体重建」让 Agent 按参考资料重新搭建场景。发布后可通过世界修订历史恢复之前的版本。
 - 每次接受一个文件，最大 2 GiB。支持 PNG、JPEG、WebP 和 MP4、MOV、MKV、AVI、WebM。提交会把文件发送到配置的观测服务，校验后的观测包保存在世界的 `output/observations/`。处理阶段可以取消并重新提交。图片使用单视角，视频默认提取最多 16 个关键帧。
 
+## 坐标转换
+
+[coordinates](WorldEngine/src/coordinates/index.ts) 是引擎与 skill 共用的纯 TypeScript 模块。矩阵按列存储，作用于列向量，`aToB` 将 A 系的坐标转换到 B 系。刚体变换要求两系均为右手系且单位一致。外部行矩阵用 `rigidFromRows` 导入，列矩阵在输入边界用 `assertRigid` 校验。点携带平移，方向只旋转。例如把物体上的点表示在另一个实体的局部坐标系中，可用 `transformPoint(betweenFrames(objectToWorld, entityToWorld), localPoint)`。
+
+`openCVViewToGraphicsPose` 和 `graphicsPoseToOpenCVView` 在 OpenCV 外参与图形相机位姿之间双向转换，世界坐标保持不变。针对无畸变针孔相机，每个视角创建一次 `pixelMapping(camera)`，用 `pixelToWorld(u, v, z)` 和 `worldToPixel(point)` 双向转换。像素中心为整数，原点在左上角，深度为沿相机前向的正 Z 距离。相机平面及其后方的点返回 `null`，视口外的投影保留连续坐标。Three.js 相机由 [calibrated-camera](WorldEngine/src/calibrated-camera.ts) 使用同一投影矩阵构造。
+
 ## 导出两帧 G-Buffer
 
 另开一个 PowerShell，在仓库根目录运行下面的命令。引擎以固定的 60 Hz 推进模拟，从同一视角采集基色、深度、金属度、法线和粗糙度。`--images` 还会为每个采样时刻保存场景 RGB 和白模 PNG，方便对照查看。

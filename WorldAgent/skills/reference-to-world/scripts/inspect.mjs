@@ -1,23 +1,13 @@
+import { pixelMapping } from "../../../../WorldEngine/src/coordinates/index.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readObservation, readJson } from "./observation.mjs";
 import { writeRgb } from "./compare.mjs";
 
-export function pointAt(camera, u, v, z) {
-  const { fx, fy, cx, cy, skew, cameraToWorld: m } = camera;
-  const y = ((v - cy) * z) / fy,
-    x = ((u - cx) * z - skew * y) / fx;
-  return [0, 1, 2].map((i) => m[i] * x - m[i + 4] * y - m[i + 8] * z + m[i + 12]);
-}
-export function project(camera, p) {
-  const { cameraToWorld: m, fx, fy, skew, cx, cy } = camera;
-  const [dx, dy, dz] = p.map((v, k) => v - m[12 + k]);
-  const dot = (j) => m[j] * dx + m[j + 1] * dy + m[j + 2] * dz;
-  const z = -dot(8),
-    y = -dot(4);
-  return { u: (fx * dot(0) + skew * y) / z + cx, v: (fy * y) / z + cy, z };
-}
+export const pointAt = (camera, u, v, z) => pixelMapping(camera).pixelToWorld(u, v, z);
+export const project = (camera, p) => pixelMapping(camera).worldToPixel(p);
+
 const quantile = (a, q) => a[Math.floor(q * (a.length - 1))];
 const sorted = (a) => a.sort((x, y) => x - y);
 function palette(label) {
@@ -29,11 +19,12 @@ function topView(obs, frames) {
   for (const k of frames) {
     const f = obs.frame(k),
       { width: w, height: h } = obs.size;
+    const { pixelToWorld } = pixelMapping(f.calibration);
     for (let v = 0; v < h; v += 6)
       for (let u = 0; u < w; u += 6) {
         const i = v * w + u;
         if (f.valid[i])
-          points.push([pointAt(f.calibration, u, v, f.depth[i]), f.rgb.subarray(i * 3, i * 3 + 3)]);
+          points.push([pixelToWorld(u, v, f.depth[i]), f.rgb.subarray(i * 3, i * 3 + 3)]);
       }
   }
   const size = { width: 480, height: 480 },
@@ -103,12 +94,13 @@ export function region(obs, frame, box, planes, { label, views = obs.views.map((
   const pts = [],
     depths = [],
     counts = new Map();
+  const { pixelToWorld } = pixelMapping(ref.calibration);
   for (let v = box[1]; v < box[3]; v++)
     for (let u = box[0]; u < box[2]; u++) {
       const i = v * w + u,
         name = (ref.labels[ref.semantic[i]] ?? "unknown").trim();
       if (!ref.valid[i] || (label && label !== name)) continue;
-      pts.push(pointAt(ref.calibration, u, v, ref.depth[i]));
+      pts.push(pixelToWorld(u, v, ref.depth[i]));
       depths.push(ref.depth[i]);
       counts.set(name, (counts.get(name) ?? 0) + 1);
     }
@@ -153,9 +145,12 @@ export function region(obs, frame, box, planes, { label, views = obs.views.map((
       us = [],
       vs = [];
     let total = 0;
+    const { worldToPixel } = pixelMapping(dst.calibration);
     for (let i = 0; i < pts.length; i += Math.max(1, Math.ceil(pts.length / 256))) {
-      const { u, v, z } = project(dst.calibration, pts[i]);
       total++;
+      const pixel = worldToPixel(pts[i]);
+      if (!pixel) continue;
+      const { u, v, z } = pixel;
       const x = Math.round(u),
         y = Math.round(v);
       if (z <= 0 || x < 0 || y < 0 || x >= w || y >= h) continue;

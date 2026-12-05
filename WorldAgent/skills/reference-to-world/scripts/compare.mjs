@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { depthFeedback } from "./depth-feedback.mjs";
 import png from "pngjs";
-import { Matrix4 } from "three";
+import { invertRigid, webGLProjection } from "../../../../WorldEngine/src/coordinates/index.ts";
 import { readJson, readObservation } from "./observation.mjs";
 
 export async function writeRgb(path, size, rgb) {
@@ -16,26 +16,8 @@ export async function writeRgb(path, size, rgb) {
 
 function assertProjection({ projection, calibration: actual }, ref, { width: w, height: h }) {
   const { near, far } = actual;
-  const { fx, fy, skew, cx, cy } = ref;
-  const view = new Matrix4().fromArray(ref.cameraToWorld).invert().elements;
-  const P = [
-    (2 * fx) / w,
-    0,
-    0,
-    0,
-    (-2 * skew) / w,
-    (2 * fy) / h,
-    0,
-    0,
-    1 - (2 * cx + 1) / w,
-    (2 * cy + 1) / h - 1,
-    -(far + near) / (far - near),
-    -1,
-    0,
-    0,
-    (-2 * far * near) / (far - near),
-    0,
-  ];
+  const view = invertRigid(ref.cameraToWorld);
+  const P = webGLProjection({ ...ref, near, far }, { width: w, height: h });
   const close = (a, b) =>
     a?.length === b.length &&
     b.every((v, i) => Number.isFinite(a[i]) && Math.abs(v - a[i]) <= 1e-6 * Math.max(1, Math.abs(v)));

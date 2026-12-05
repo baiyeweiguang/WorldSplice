@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { Matrix4 } from "three";
+import { rigidFromRows, openCVViewToGraphicsPose } from "../../../../WorldEngine/src/coordinates/index.ts";
 import { unzipSync } from "fflate";
 import { parse } from "npyjs";
 
@@ -27,12 +27,8 @@ export function calibration({ K, world_to_camera: E }, near, far) {
     throw Error("Invalid OpenCV calibration");
   }
   // E already maps aligned world coordinates into the OpenCV camera.
-  const pose = new Matrix4()
-    .set(...E.flat())
-    .invert()
-    .multiply(new Matrix4().makeScale(1, -1, -1));
   return {
-    cameraToWorld: pose.toArray(),
+    cameraToWorld: openCVViewToGraphicsPose(rigidFromRows(E)),
     fx: K[0][0],
     fy: K[1][1],
     cx: K[0][2],
