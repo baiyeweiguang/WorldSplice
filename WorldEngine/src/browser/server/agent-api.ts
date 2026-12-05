@@ -24,6 +24,7 @@ import { livePacketLimit } from "../../live-gbuffer.ts";
 import { serveGameRuntime } from "./game-runtime.ts";
 import { createPiChat } from "./pi-chat.ts";
 import { createPiTerminal } from "./pi-terminal.ts";
+import { referenceJobs } from "./reference-jobs.ts";
 import { createWorld } from "./create-workspace.ts";
 import { watchWorld } from "./watch-world.ts";
 const creationInput = z.strictObject({description:z.string().trim().min(1).max(16000)});
@@ -96,6 +97,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 /** 为 Vite 预览服务注册世界 API，以及运行时、终端和 G-Buffer 的 WebSocket 路由。 */
 export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld): Plugin {
   const project = dirname(root);
+  const references = referenceJobs(project);
   let worlds = worldsRoot(project);
   let managing = false;
   let mutations = 0;
@@ -180,7 +182,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
 
   function busy(workspace: string) {
     const agent = agents.get(workspace);
-    return agent?.switching || agent?.chat?.busy || agent?.terminal?.busy || bridges.get(workspace)?.working;
+    return references.active(workspace) || agent?.switching || agent?.chat?.busy || agent?.terminal?.busy || bridges.get(workspace)?.working;
   }
 
   async function disconnect(workspace: string) {
@@ -231,6 +233,28 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const route = (request.url ?? "").split("?")[0];
     if (managing) throw new RequestError(409, "正在更新世界目录。");
+    const ref = /^\/([a-z0-9_-]+)\/references\/([a-f0-9-]{36})$/.exec(route);
+    if (ref) {
+      if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "本地会话访问受限");
+      const workspace = await findWorkspace(ref[1]);
+      const id = ref[2];
+      if (!workspace || !z.uuid().safeParse(id).success) throw new RequestError(404, "未知工作区或任务");
+      if (request.method === "PUT") {
+        if (references.get(workspace, id)) throw new RequestError(409, "任务 ID 已被使用");
+        const params = new URLSearchParams((request.url ?? "").split("?")[1]);
+        const frames = z.coerce.number().int().min(1).max(128).safeParse(params.get("frames") ?? 16);
+        const res = z.coerce.number().int().min(224).max(1024).safeParse(params.get("res") ?? 504);
+        if (!frames.success || !res.success) throw new RequestError(400, "无效的观测参数");
+        const status = await references.start(workspace, id, request, frames.data, res.data);
+        json(response, status.phase === "failed" ? 400 : 202, status);
+        return;
+      }
+      if (request.method !== "GET" && request.method !== "DELETE") throw new RequestError(405, "不支持的请求方法");
+      const status = request.method === "GET" ? references.get(workspace, id) : references.cancel(workspace, id);
+      if (!status) throw new RequestError(404, "未知任务");
+      json(response, 200, status);
+      return;
+    }
     if (route === "/settings/root" || request.method === "DELETE") {
       if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "只接受本机预览页的请求。");
       if (route === "/settings/root" && request.method === "GET") { json(response, 200, {root:worlds}); return; }
@@ -582,6 +606,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       });
     },
     async closeBundle() {
+      await references.close();
       alaya?.close();
       for (const client of sockets.clients) client.terminate();
       for (const client of publishers.clients) client.terminate();

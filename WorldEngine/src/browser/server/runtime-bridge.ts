@@ -1,3 +1,5 @@
+import {lstat,readFile} from "node:fs/promises";
+import {join} from "node:path";
 import {WorldPublisher} from "../../world/publisher.ts";
 import { RESET_APPROVAL_TIMEOUT_MS, type ResetApproval, type Viewpoint } from "../protocol.ts";
 import { readRegistry } from "../../world/assets.ts";
@@ -20,6 +22,7 @@ const viewpoint = z.strictObject({
   return Number.isFinite(distance) && distance > 1e-6;
 }, "Camera needs a finite look direction");
 const querySchema = z.union([
+  z.strictObject({ view: z.literal("calibrated"), id: z.string().regex(/^[a-z0-9_-]{1,64}$/) }),
   z.strictObject({ view: z.literal("camera"), camera: viewpoint }),
   z.strictObject({
     view: z.enum(["summary", "entities", "assets", "screenshot", "patch", "modules", "proxy"]).default("summary"),
@@ -99,6 +102,7 @@ export class RuntimeBridge {
   private inflight = new Map<string, { resolve(value: unknown): void; reject(error: Error): void }>();
   private busy = false;
   private awaitingReset = false;
+  private captures = 0;
   constructor(workspace: string, history: string) {
     this.workspace = workspace;
     this.publisher = new WorldPublisher(workspace,history);
@@ -106,7 +110,7 @@ export class RuntimeBridge {
   readonly workspace: string;
   private readonly publisher:WorldPublisher;
 
-  get working() { return this.busy || this.awaitingReset; }
+  get working() { return this.busy || this.awaitingReset || this.captures > 0; }
   get online() { return this.writer?.readyState === 1; }
 
   current() { return this.publisher.current(); }
@@ -168,8 +172,36 @@ export class RuntimeBridge {
   }
 
   /** 按视图读取存档、现场实体位姿、截图或事务确认状态。 */
+  private async captureCalibrated(id: string) {
+    this.captures++;
+    try {
+      const root = join(this.workspace, "output");
+      const path = join(root, "cameras-" + id + ".json");
+      if (!(await lstat(root)).isDirectory()) throw Error("Invalid output directory");
+      const file = await lstat(path);
+      if (!file.isFile() || file.size > 256 * 1024) throw Error("Invalid cameras file");
+      const request = JSON.parse(await readFile(path, "utf8"));
+      if (request.views?.length > 16 || request.size?.width * request.size?.height > 1048576)
+        throw Error("Capture up to 16 calibrated views of at most one megapixel per request");
+      const { captureViews } = await import("../../cli/capture-views.ts");
+      const directory = "capture-" + randomUUID();
+      const modules = z.array(z.string()).default([]).parse(request.modules);
+      const index = await captureViews(this.workspace, request, join(root, directory), modules);
+      return {
+        directory: "output/" + directory,
+        revision: index.revision,
+        candidate: index.candidate,
+        entry: index.entry,
+        frames: index.frames.map(f => f.frame),
+      };
+    } finally {
+      this.captures--;
+    }
+  }
+
   async query(input: unknown = {}) {
     const q = querySchema.parse(input);
+    if (q.view === "calibrated") return this.captureCalibrated(q.id);
     if(q.view==="camera" || q.view==="screenshot") {
       return this.call(q.view==="camera" ? {type:"camera",camera:q.camera} : {type:"screenshot",key:q.key});
     }

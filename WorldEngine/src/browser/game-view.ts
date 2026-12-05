@@ -1,3 +1,4 @@
+import type { CalibratedCamera } from "../calibrated-camera.ts";
 import {FrameStream} from "./frame-stream.ts";
 import {isPixelChannel, liveChannelLayout, type Channel, type ChannelPixels, type StructurePayloads} from "../capture-channels.ts";
 import type {EntityRegistrySnapshot} from "../proxy-channels.ts";
@@ -201,7 +202,8 @@ export class GameView {
   render(tick:number,capture?:Dimensions,image=false,viewpoint?:Viewpoint,submitted?:()=>void) {
     return this.requestFrame({tick,capture,image,viewpoint},submitted);
   }
-  async captureOffline(tick:number,capture:Dimensions,captureImages:boolean,channels?:Channel[]) {
+  async captureOffline(tick:number,capture:Dimensions,captureImages:boolean,channels?:Channel[],calibration?:CalibratedCamera) {
+    if (calibration) return this.requestFrame({tick, capture, channels, calibration, offline:true});
     const frame=this.offlineFrame;
     const motion=channels?.includes("motion")?{stream:"offline",frame,reference:this.offlineReference}:undefined;
     const result=await this.requestFrame({tick,capture,captureImages,channels,motion,offline:true});

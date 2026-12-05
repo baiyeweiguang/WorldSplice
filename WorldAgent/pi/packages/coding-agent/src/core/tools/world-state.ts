@@ -52,7 +52,7 @@ const cameraViewSchema = Type.Object({
 const querySchema = Type.Object({
 	view: Type.Optional(
 		Type.Union(
-			["summary", "entities", "assets", "screenshot", "patch", "modules", "proxy"].map((view) => Type.Literal(view)),
+			["summary", "entities", "assets", "screenshot", "patch", "modules", "proxy", "calibrated"].map((view) => Type.Literal(view)),
 		),
 	),
 	id: Type.Optional(Type.String()),
@@ -332,7 +332,7 @@ export function createWorldToolDefinitions(cwd: string, root: string) {
 			});
 			return JSON.parse(stdout) as JsonObject;
 		}
-		const timeout = AbortSignal.timeout(action === "reset" ? 100_000 : 45_000);
+		const timeout = AbortSignal.timeout(action === "reset" || (action === "query" && (input as { view?: string })?.view === "calibrated") ? 100_000 : 45_000);
 		const response = await fetch(`${url}/${action}`, {
 			method: "POST",
 			headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

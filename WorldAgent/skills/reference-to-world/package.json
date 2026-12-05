@@ -1,0 +1,11 @@
+{
+  "name": "reference-to-world",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "fflate": "0.8.3",
+    "npyjs": "1.2.0",
+    "pngjs": "7.0.0",
+    "three": "0.187.0"
+  }
+}

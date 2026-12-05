@@ -15,6 +15,7 @@ git clone https://github.com/baiyeweiguang/WorldSplice.git
 cd WorldSplice
 npm.cmd --prefix WorldAgent/pi ci --ignore-scripts
 npm.cmd --prefix WorldAgent/pi run build:offline
+npm.cmd --prefix WorldAgent/skills/reference-to-world ci --ignore-scripts
 npm.cmd --prefix WorldEngine ci
 ```
 

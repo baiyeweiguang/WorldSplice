@@ -1,3 +1,4 @@
+import { makeCalibratedCamera } from "../calibrated-camera.ts";
 // Runs in the world's opaque-origin iframe. The parent owns publication and the physics clock.
 import * as THREE from "three";
 import { FIXED_DT } from "../world/clock.ts";
@@ -52,8 +53,8 @@ window.addEventListener("message",async function mount(event) {
     const cursor=installGameCursor();
     const renderer=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:true});
     let rgbTarget:THREE.WebGLRenderTarget|undefined;
-    async function captureRgb(scene:THREE.Scene,camera:THREE.Camera,{width,height}:Dimensions){
-      if(canvas.width===width && canvas.height===height){
+    async function captureRgb(scene:THREE.Scene,camera:THREE.Camera,{width,height}:Dimensions,offscreen=false){
+      if(!offscreen && canvas.width===width && canvas.height===height){
         const rgba=new Uint8Array(width*height*4);
         const gl=renderer.getContext();
         gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
@@ -237,13 +238,16 @@ window.addEventListener("message",async function mount(event) {
           const aspect=data.capture ? data.capture.width/data.capture.height : data.aspect ?? 16/9;
           const width=paired?.width ?? Math.max(1,Math.min(innerWidth,Math.round(innerHeight*aspect)));
           const height=paired?.height ?? Math.max(1,Math.round(width/aspect));
-          if(canvas.width!==width || canvas.height!==height) renderer.setSize(width,height,!paired);
-          camera.aspect=aspect;
-          camera.updateProjectionMatrix();
+          const inspectionCamera = data.calibration && makeCalibratedCamera(data.calibration, data.capture!);
+          if (!inspectionCamera) {
+            if(canvas.width!==width || canvas.height!==height) renderer.setSize(width,height,!paired);
+            camera.aspect=aspect;
+            camera.updateProjectionMatrix();
+          }
           view.syncScene();
           if (committing) entities.bindWorld(api.world.entities);
           const state=JSON.parse(JSON.stringify(view.observe())) as Snapshot;
-          const active=data.viewpoint ? camera.clone() : camera;
+          const active=inspectionCamera ?? (data.viewpoint ? camera.clone() : camera);
           if(data.viewpoint) {
             active.position.fromArray(data.viewpoint.position);
             active.lookAt(...data.viewpoint.target);
@@ -253,16 +257,18 @@ window.addEventListener("message",async function mount(event) {
           if(data.type==="prewarm")await renderer.compileAsync(scene,active);
           if(renderer.getContext().isContextLost())throw Error("WebGL context lost before frame submission");
           renderer.setRenderTarget(null);
-          renderer.setViewport(0,0,width,height);
-          renderer.setScissorTest(false);
           active.updateWorldMatrix(true,false);
-          renderer.render(scene,active);
+          if (!inspectionCamera) {
+            renderer.setViewport(0,0,width,height);
+            renderer.setScissorTest(false);
+            renderer.render(scene,active);
+          }
           const eye=active.getWorldPosition(new THREE.Vector3());
           const target=active.getWorldDirection(new THREE.Vector3()).add(eye);
           const sampledCamera={position:eye.toArray(),target:target.toArray(),fovY:THREE.MathUtils.degToRad(active.fov),
             near:active.near,far:active.far};
           const projection={view:active.matrixWorldInverse.toArray(),projection:active.projectionMatrix.toArray(),
-            viewport:[0,0,canvas.width,canvas.height],coordinates:"three-rh-y-up"};
+            viewport:[0,0,width,height],coordinates:"three-rh-y-up"};
           const health={width,height,viewportDrawCalls:renderer.info.render.calls,frameAgeMs:0,status:renderer.getContext().isContextLost()?"context-lost":"ready"};
           const rgb=data.captureImages ? png(canvas) : undefined;
           // Copy metadata and transforms at submission, before readback can yield to later ticks.
@@ -275,7 +281,7 @@ window.addEventListener("message",async function mount(event) {
           const motion=data.channels?.includes("motion") && data.capture ?
             geometry.readMotion(renderer,scene,active,data.capture,data.motion,data.tick,cameraEpoch):undefined;
           const selectedRgb=data.channels?.includes("rgb") && data.capture?
-            captureRgb(scene,active,data.capture):undefined;
+            captureRgb(scene,active,data.capture,!!inspectionCamera):undefined;
           const pending=data.capture && !selected ? geometry.read(renderer,scene,active,data.capture,!!paired).then(({pixels,white})=>({
             pixels,whiteModel:paired && white ? whiteModelPng(white,paired) : undefined,
           })) : undefined;
@@ -297,7 +303,7 @@ window.addEventListener("message",async function mount(event) {
           if(data.viewpoint) renderer.render(scene,camera);
           const committed={id:data.id,tick:data.tick,health,firstFrame,state,camera:sampledCamera,projection};
           if(committing)prepared=undefined;
-          port.postMessage({...committed,type:"submitted",inspection:!!data.viewpoint});
+          port.postMessage({...committed,type:"submitted",inspection:!!data.viewpoint || !!inspectionCamera});
           // Issued read commands reference this draw even if later ticks render before their fences resolve.
           if(selected){
             void Promise.all([selected,motion?.pixels,selectedRgb]).then(([channels,vectors,color])=>{

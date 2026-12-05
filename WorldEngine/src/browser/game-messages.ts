@@ -1,3 +1,4 @@
+import type { CalibratedCamera } from "../calibrated-camera.ts";
 import type {Dimensions} from "../gbuffer.ts";
 import type {RestoreContext} from "../world/client-sdk.d.ts";
 import type {WorldState} from "../world/state.ts";
@@ -22,6 +23,7 @@ export type GameDraw = {
   channels?:readonly LiveChannel[];
   image?:boolean;
   viewpoint?:Viewpoint;
+  calibration?:CalibratedCamera;
 } & (
   | {type?:"draw"|"prewarm"}
   | {type:"commit-revision";revision:number}

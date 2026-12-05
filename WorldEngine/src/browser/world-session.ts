@@ -1,3 +1,4 @@
+import type { CalibratedCamera } from "../calibrated-camera.ts";
 import {previewCapture,type CaptureConfig} from "../renderer/render-profile.ts";
 import type { Dimensions } from "../gbuffer.ts";
 import { verifyGeometry, type WorldState } from "../world/state.ts";
@@ -106,9 +107,9 @@ export class WorldSession {
     if(this.applying)await this.settledRevision();
     return this.view.render(this.targetTick,size,image);
   }
-  async captureOffline(size:Dimensions,images:boolean,channels?:Channel[]){
+  async captureOffline(size:Dimensions,images:boolean,channels?:Channel[],calibration?:CalibratedCamera){
     if(this.applying)await this.settledRevision();
-    return this.view.captureOffline(this.targetTick,size,images,channels);
+    return this.view.captureOffline(this.targetTick,size,images,channels,calibration);
   }
   present(status:(text:string)=>void){if(!this.applying)this.view.present(this,this.world,status);}
   broadcast(url?:string){if(this.stream.connect(url))this.view.streamChanged();}
