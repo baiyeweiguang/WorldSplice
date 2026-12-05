@@ -31,7 +31,7 @@ export function createAgentTerminal(preview?: Preview) {
   });
 
   /** 连接指定世界的终端，等屏幕恢复完成后才开放输入。 */
-  function open(id: string, command?: string): void {
+  function open(id: string, command?: string): Promise<void> {
     detach();
     selected = id;
     const view = new Terminal({
@@ -58,6 +58,10 @@ export function createAgentTerminal(preview?: Preview) {
     const socket = new WebSocket(worldSocketUrl(import.meta.env.BASE_URL, id, "terminal"));
     socket.binaryType = "arraybuffer";
     connection = socket;
+    // Allow returning to chat when Pi reports program status. Older CLIs may omit it.
+    const started = Promise.withResolvers<void>();
+    const timer = setTimeout(started.resolve, 8_000);
+    socket.addEventListener("close", () => started.resolve(), { once: true });
     let attached = false;
     let program: "idle" | "busy" | undefined;
     let fallback: ReturnType<typeof setTimeout> | undefined;
@@ -110,6 +114,7 @@ export function createAgentTerminal(preview?: Preview) {
           });
           break;
         case "program":
+          started.resolve();
           program = event.busy ? "busy" : "idle";
           if (program === "idle") submitCommand();
           break;
@@ -150,6 +155,7 @@ export function createAgentTerminal(preview?: Preview) {
       event.preventDefault();
       return false;
     });
+    return started.promise.finally(() => clearTimeout(timer));
   }
 
   function detach(): void {

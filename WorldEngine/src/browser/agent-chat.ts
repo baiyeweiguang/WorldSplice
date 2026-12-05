@@ -1,15 +1,12 @@
+import {syncLibrary} from "./ui/library.ts";
+import {append,appendTool,renderMessages} from "./ui/conversation.ts";
 import { referenceAttachment, type Attachment } from "./reference-attachment.ts";
-import { MAX_CHAT_LENGTH, WORLD_API, type ChatEntry, type ChatEvent, type ChatMessage, type ChatQuestion, type ChatStatus, type ChatTool } from "./protocol.ts";
+import { MAX_CHAT_LENGTH, WORLD_API,  type ChatEvent,  type ChatQuestion, type ChatStatus } from "./protocol.ts";
 import type { createAgentTerminal } from "./agent-terminal.ts";
 import type { Preview } from "./preview.ts";
 
 const api = `${import.meta.env.BASE_URL}${WORLD_API}`;
-const toolLabels: Record<ChatTool["state"], string> = {
-  running: "执行中",
-  success: "已完成",
-  error: "失败",
-  interrupted: "已中断",
-};
+
 
 /** 把聊天回复的字节流解码为逐行 JSON 事件，保留跨数据块的半行。 */
 async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<ChatEvent> {
@@ -54,8 +51,6 @@ export function startWorkspace(preview?: Preview): void {
   description.maxLength = MAX_CHAT_LENGTH;
   const status = document.querySelector<HTMLParagraphElement>("#agent-status")!;
   const worldPath = document.querySelector<HTMLParagraphElement>("#agent-world-path")!;
-  const log = document.querySelector<HTMLDivElement>("#agent-messages")!;
-  const empty = document.querySelector<HTMLParagraphElement>("#chat-empty")!;
   const form = document.querySelector<HTMLFormElement>("#agent-form")!;
   const questionCard = document.querySelector<HTMLElement>("#agent-question")!;
   const questionText = document.querySelector<HTMLParagraphElement>("#agent-question-text")!;
@@ -114,7 +109,8 @@ export function startWorkspace(preview?: Preview): void {
     send.disabled = question ? !selected || answering || stopping || !questionAnswer()
       : blocked || stopping || submittingSteering || (sending && !streamStarted) || !input.value.trim();
     choices.disabled = answering || stopping;
-    send.textContent = question ? (answering ? "提交中…" : "回复问题") : running ? "追加指令" : "发送";
+    send.querySelector("span")!.textContent = question ? (answering ? "提交中…" : "回复问题") : running ? "追加指令" : "发送";
+    send.title = send.textContent?.trim() ?? "发送";
     input.placeholder = running ? "追加指令，Agent 会在进入下一步前读取…" : "描述你想改变的世界…";
     stop.hidden = !running;
     stop.disabled = stopping;
@@ -123,9 +119,10 @@ export function startWorkspace(preview?: Preview): void {
     remove.disabled = !selected || createButton.disabled;
     settings.disabled = !library || createButton.disabled;
     worlds.disabled = preparing || !selected || creating || sending || switching || submittingSteering || stopping;
+    syncLibrary(worlds);
     login.hidden = mode !== "chat" || state?.status !== "no-model";
     login.disabled = blocked || running;
-    toggle.textContent = mode === "chat" ? "Pi 终端" : "返回聊天";
+    toggle.querySelector("span")!.textContent = mode === "chat" ? "Pi 终端" : "返回聊天";
     toggle.setAttribute("aria-expanded", String(mode === "terminal"));
   }
 
@@ -165,62 +162,6 @@ export function startWorkspace(preview?: Preview): void {
       const first = options ? choices.querySelector<HTMLInputElement>("input") : next ? answer : input;
       first?.focus({ preventScroll: true });
     }
-  }
-
-  function append({ role, text }: ChatMessage): HTMLParagraphElement {
-    empty.hidden = true;
-    const article = document.createElement("article");
-    article.className = `chat-message ${role}`;
-    const author = document.createElement("span");
-    author.textContent = role === "user" ? "你" : "World Agent";
-    const content = document.createElement("p");
-    content.textContent = text;
-    article.append(author, content);
-    log.append(article);
-    return content;
-  }
-
-  function appendTool(tool: ChatTool) {
-    empty.hidden = true;
-    const row = document.createElement("div");
-    row.className = "chat-tool";
-    const name = document.createElement("code");
-    name.textContent = tool.name;
-    const state = document.createElement("span");
-    const diagnostic = document.createElement("pre");
-    row.append(name, state, diagnostic);
-    log.append(row);
-
-    function setState({state: status, durationMs, diagnostic: detail}: ChatTool): void {
-      diagnostic.hidden = !detail;
-      diagnostic.textContent = detail ?? "";
-      row.dataset.state = status;
-      const label = toolLabels[status];
-      if (durationMs === undefined) {
-        state.textContent = label;
-        return;
-      }
-      const duration = durationMs < 1_000 ? `${Math.round(durationMs)} ms` : `${(durationMs / 1_000).toFixed(1)} 秒`;
-      state.textContent = `${label} · ${duration}`;
-    }
-
-    setState(tool);
-    return {
-      update(next: ChatTool) { setState(next); },
-      interrupt() { if (row.dataset.state === "running") setState({...tool, state:"interrupted"}); },
-    };
-  }
-
-  function renderMessages(messages: ChatEntry[]): void {
-    const scrollTop = log.scrollTop;
-    const follow = log.scrollHeight - scrollTop - log.clientHeight < 48;
-    log.replaceChildren(empty);
-    empty.hidden = messages.length > 0;
-    for (const message of messages) {
-      if (message.role === "tool") appendTool(message.tool);
-      else append(message);
-    }
-    log.scrollTop = follow ? log.scrollHeight : scrollTop;
   }
 
   /** 从 Pi 会话恢复消息及工具记录，回复进行中时轮询状态。 */
@@ -276,7 +217,7 @@ export function startWorkspace(preview?: Preview): void {
         if (document.pointerLockElement) document.exitPointerLock();
         terminal ??= (await import("./agent-terminal.ts")).createAgentTerminal(preview);
         showMode("terminal");
-        terminal.open(selected, command);
+        await terminal.open(selected, command);
       } else {
         const response = await fetch(`${api}/${selected}/chat/open`, { method: "POST" });
         if (!response.ok) {
@@ -313,7 +254,7 @@ export function startWorkspace(preview?: Preview): void {
     selected = id;
     feedback.textContent = "";
     renderMessages([]);
-    worldPath.textContent = [library, id].join(library.includes("\\") ? "\\" : "/");
+    worldPath.title = worldPath.textContent = [library, id].join(library.includes("\\") ? "\\" : "/");
     const url = new URL(location.href);
     url.searchParams.set("world", id);
     history.replaceState(null, "", url);
@@ -427,7 +368,7 @@ export function startWorkspace(preview?: Preview): void {
     feedback.textContent = "Agent 正在处理…";
     controls();
     let accepted = opening;
-    if (opening) { append({role:"user", text:message}); log.scrollTop = log.scrollHeight; }
+    if (opening) { append({role:"user", text:message}); }
     let interrupted = false;
     let started = false;
     // 用工具调用 ID 将开始和结束事件更新到同一条记录。
@@ -438,12 +379,11 @@ export function startWorkspace(preview?: Preview): void {
         const { error } = await response.json() as { error?: string };
         throw new Error(error || "暂时无法发送消息。");
       }
-      let reply: HTMLParagraphElement | undefined;
+      let reply: ReturnType<typeof append> | undefined;
       let initialUser = true;
       let ended = false;
       let fault = "";
       for await (const record of events(response.body)) {
-        const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
         if (!accepted && record.type !== "error") {
           accepted = true;
           if (reference) chatRef.clear();
@@ -464,13 +404,13 @@ export function startWorkspace(preview?: Preview): void {
             break;
           case "delta":
             reply ??= append({ role: "assistant", text: "" });
-            reply.append(record.text);
+            reply.add(record.text);
             feedback.textContent = "";
             break;
           case "message":
             if (record.text || reply) {
               reply ??= append({ role: "assistant", text: "" });
-              reply.textContent = record.text;
+              reply.replace(record.text);
               reply = undefined;
             }
             break;
@@ -500,7 +440,6 @@ export function startWorkspace(preview?: Preview): void {
             feedback.textContent = fault;
             break;
         }
-        if (follow) log.scrollTop = log.scrollHeight;
       }
       if (!ended && !fault) throw new Error("回复流中断。");
       interrupted = !ended;

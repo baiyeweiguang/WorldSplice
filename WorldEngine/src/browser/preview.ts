@@ -17,7 +17,7 @@ export interface Preview {
 export function startPreview(canvas:HTMLCanvasElement):Preview {
   const element=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
   const play=element<HTMLButtonElement>("play"), step=element<HTMLButtonElement>("step");
-  const game=element<HTMLButtonElement>("enter-game"), edit=element<HTMLButtonElement>("edit-mode");
+  const game=element<HTMLButtonElement>("enter-game");
   const reset=element<HTMLButtonElement>("reset"), save=element<HTMLButtonElement>("save");
   const load=element<HTMLInputElement>("load"), follow=element<HTMLButtonElement>("view-agent-world");
   const broadcast=element<HTMLInputElement>("stream-enabled"), copy=element<HTMLButtonElement>("copy-stream");
@@ -76,7 +76,7 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
     profile.value="custom";displayChannels();session?.selectChannels(custom);saveSelection();
   };
   displayChannels();
-  let playing=false, interactive=false, editing=false, following=true, publisher=false;
+  let playing=false, interactive=false, following=true, publisher=false;
   let generation=0, contextId=crypto.randomUUID();
   let currentView:GameView|undefined;
   let activationFailure:{revision:number;error:string}|undefined;
@@ -86,7 +86,7 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
   function error(value:unknown){element("error").textContent=value instanceof Error ? value.message : String(value);}
   function syncGameMode(){
     const view=session?.view;
-    const mode=editing?"edit":interactive?"play":"explore";
+    const mode=interactive?"play":"explore";
     devices.setActive(mode==="play" && !!view?.usesHostInput);
     view?.setMode(mode);
     if(view!==currentView){
@@ -95,16 +95,14 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
     }
   }
   function controls(){
-    for(const button of [play,game,edit,reset,save])button.disabled=!session;
+    for(const button of [play,game,reset,save])button.disabled=!session;
     step.disabled=!session || playing;
-    play.textContent=playing?"暂停物理":"播放物理";
-    game.textContent=interactive?"退出游戏":"进入游戏";
+    play.querySelector("span")!.textContent=playing?"暂停物理":"播放物理";
+    game.querySelector("span")!.textContent=interactive?"退出游戏":"进入游戏";
     game.setAttribute("aria-pressed",String(interactive));
-    edit.setAttribute("aria-pressed",String(editing));
-    edit.textContent=editing?"返回探索":"选择实体";
     follow.hidden=following || !selected;
     copy.disabled=!following || !selected;
-    if(session)element("world-info").textContent=session.world.worldId+" · Revision "+session.world.revision+" · "+session.world.entities.length+" 个实体";
+    if(session)element("world-info").textContent="修订 "+session.world.revision+(session.world.entities.length?" · "+session.world.entities.length+" 个实体":"");
   }
   function syncStream(){
     const url=publisher && following && selected && playing && broadcast.checked ?
@@ -274,7 +272,7 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
     pinned=pinnedRevision!==undefined;
     const serial=++generation;
     clearTimeout(reconnect);const old=socket;socket=undefined;old?.close();dismiss();
-    publisher=false;playing=interactive=editing=false;following=true;selected=id;
+    publisher=false;playing=interactive=false;following=true;selected=id;
     const viewer=new URL(import.meta.env.BASE_URL+"gbuffer.html",location.href);
     if(id)viewer.searchParams.set("world",id);
     viewStream.href=viewer.href;
@@ -295,13 +293,9 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
   play.onclick=()=>setPlaying(!playing);
   step.onclick=()=>{try{void session?.advance(1).catch(error);}catch(reason){error(reason);}};
   game.onclick=()=>{
-    interactive=!interactive;editing=false;syncGameMode();
+    interactive=!interactive;syncGameMode();
     session?.input({type:interactive?"join":"leave"});setPlaying(interactive);
   };
-  edit.onclick=()=>{editing=!editing;syncGameMode();controls();};
-  document.addEventListener("keydown",e=>{
-    if(editing && e.code==="KeyE" && selectedEntity)session?.interact(selectedEntity);
-  });
   reset.onclick=()=>{if(session)void restart(session.world,false).catch(error);};
   load.onchange=async()=>{
     const file=load.files?.[0];load.value="";if(!file)return;
@@ -320,7 +314,7 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
     }catch(reason){error(reason);}
   };
   broadcast.onchange=syncStream;
-  copy.onclick=async()=>{if(selected)try{await navigator.clipboard.writeText(worldSocketUrl(import.meta.env.BASE_URL,selected,"gbuffer"));copy.textContent="已复制地址";}catch(reason){error(reason);}};
+  copy.onclick=async()=>{if(selected)try{await navigator.clipboard.writeText(worldSocketUrl(import.meta.env.BASE_URL,selected,"gbuffer"));copy.querySelector("span")!.textContent="已复制地址";}catch(reason){error(reason);}};
   function frame(now:number){
     if(session)try{
       if(playing)void session.advanceTo(now).catch(reason=>{setPlaying(false);error(reason);});

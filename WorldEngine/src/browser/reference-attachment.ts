@@ -11,9 +11,6 @@ const formats: Record<string, string> = {
 };
 export type Attachment = { job: string; scope: "edit" | "rebuild"; label: string };
 export function referenceAttachment(root: HTMLElement, edit: boolean, update: () => void) {
-  root.className = "reference-attachment";
-  root.innerHTML =
-    '<input type="file" aria-label="选择参考图片或视频" hidden><button type="button" class="attach">＋ 参考图片或视频</button><div class="reference-card" hidden><span class="thumb"></span><span class="reference-name"></span><button type="button" class="remove">移除</button></div><select aria-label="修改范围" hidden><option value="edit">按描述增改</option><option value="rebuild">整体重建</option></select><span role="status"></span><button type="button" class="abort" hidden>取消处理</button>';
   const input = root.querySelector("input")!,
     scope = root.querySelector("select")!;
   const button = (cls: string) => root.querySelector<HTMLButtonElement>("." + cls)!;

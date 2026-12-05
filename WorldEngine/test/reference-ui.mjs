@@ -64,13 +64,51 @@ try {
         mimeType: "application/octet-stream",
         buffer: Buffer.from("fixture"),
       });
+    assert.equal(await loc("#edit-mode").count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "渲染Proxy推流" }).count(), 1);
+    assert.equal(await page.getByRole("checkbox", { name: "渲染Proxy推流" }).count(), 1);
+    assert.ok(await loc(".brand img").evaluate(img => img.complete && img.naturalWidth > 0));
     const chat = "#chat-reference",
       create = "#create-reference";
+    await loc(".search input").fill("b");
+    assert.equal(await loc("nav button").count(), 1);
+    await loc("nav button").click();
+    assert.equal(await loc("#world-select").inputValue(), "b");
+    await loc(".search input").fill("");
+    await loc("#library-toggle").click();
+    assert.equal(await loc(".sidebar").isVisible(), false);
+    await loc("#library-toggle").click();
+    await loc(".suggestions button").first().click();
+    assert.match(await loc("#agent-input").inputValue(), /空间布局/);
+    assert.equal(messages.length, 0);
+    await loc("#agent-input").fill("");
+    const canvas = await loc("#world-view").elementHandle();
+    await page.evaluate(async () => {
+      const store = await import("/ui/conversation.ts");
+      store.renderMessages([]);
+      const t = store.appendTool({ name: "world_query", state: "running" });
+      t.update({ name: "world_query", state: "success" });
+      const reply = store.append({ role: "assistant", text: "**流式" });
+      reply.add("回复**");
+    });
+    await loc(".answer strong").waitFor();
+    assert.equal(await loc(".answer strong").textContent(), "流式回复");
+    await loc(".tool-group summary").click();
+    assert.equal(await loc('.chat-tool[data-state="success"]').isVisible(), true);
+    await loc("#drawer-toggle").click();
+    assert.equal(await loc("#agent-panel").isVisible(), false);
+    await loc("#drawer-toggle").click();
+    assert.ok(await canvas.evaluate((el) => el === document.getElementById("world-view")));
+    await page.setViewportSize({ width: 390, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.setViewportSize({ width: 1280, height: 800 });
     await loc("#new-world").click();
     await choose(create, "office.mp4");
     await loc("#create-submit").click();
     await loc(create + " .abort").click();
-    await page.waitForFunction(() => document.querySelector("#create-status").textContent.includes("取消"));
+    await page.waitForFunction(() =>
+      document.querySelector("#create-status").textContent.includes("取消"),
+    );
     assert.equal(messages.length, 0);
     phase = "complete";
     await loc("#create-submit").click();

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">WorldSplice</title>
+  <rect width="64" height="64" rx="16" fill="#262628"/>
+  <path fill="#fafafa" d="M9 16 21 25 32 18 43 25 55 16 51 39 41 48 32 41 23 48 13 39Z"/>
+  <path fill="#a4a4a8" d="m21 25 11-7v23l-9 7zM43 25l12-9-4 23-10 9z"/>
+</svg>
