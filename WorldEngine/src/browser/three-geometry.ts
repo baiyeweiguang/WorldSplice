@@ -107,29 +107,6 @@ export class ThreeGeometry {
   }
   private readonly channelTargets=new Map<number,T.WebGLRenderTarget>();
   private readonly channelShaders=new Map<string,WeakMap<T.Material,T.ShaderMaterial>>();
-  private groupIds=new Map<string,number>();
-  semanticGroups: string[]=[];
-
-  setGroups(scene:T.Scene,entities:readonly {id:string}[]) {
-    const keys=new Set(entities.map(entity=>entity.id));
-    scene.traverse(object=>{
-      const group=object.userData.semanticGroup;
-      if(typeof group==="string" && group)keys.add(group);
-      const entity=object.userData.entityId;
-      if(typeof entity==="string" && entity)keys.add(entity);
-    });
-    if(keys.size>65534)throw Error("Semantic groups exceed uint16 capacity");
-    this.semanticGroups=[...keys].sort();
-    this.groupIds=new Map(this.semanticGroups.map((key,index)=>[key,index+2]));
-  }
-
-  private semanticId(mesh:T.Object3D) {
-    for(let node:T.Object3D|null=mesh;node;node=node.parent){
-      const key=node.userData.semanticGroup??node.userData.entityId;
-      if(typeof key==="string")return this.groupIds.get(key)??1;
-    }
-    return 1;
-  }
   private readonly target=captureTarget(3);
   private whiteTarget?:T.WebGLRenderTarget;
   readonly proxies=new WeakMap<T.Mesh,T.BufferGeometry>();
@@ -137,7 +114,8 @@ export class ThreeGeometry {
   private readonly shaders = new WeakMap<T.Material, T.ShaderMaterial>();
   private readonly whiteShaders = new WeakMap<T.Material, T.ShaderMaterial>();
 
-  private shader(source:T.Material, camera:T.PerspectiveCamera, whiteModel:boolean,channels?:Channel[]) {
+  private shader(source:T.Material, camera:T.PerspectiveCamera, whiteModel:boolean,channels?:Channel[],
+    semanticId?:(object:T.Object3D)=>number) {
     let cache=whiteModel?this.whiteShaders:this.shaders;
     if(channels){
       const key=channels.join(",");
@@ -159,7 +137,7 @@ export class ThreeGeometry {
       const override=this.surfaces.get(object as T.Mesh);
       const m=source as T.MeshStandardMaterial;
       const u=shader.uniforms;
-      if(channels?.includes("semantic"))u.groupId.value=this.semanticId(object);
+      if(semanticId)u.groupId.value=semanticId(object);
       if(override) u.albedo.value.fromArray(override.albedo);
       else u.albedo.value.copy(m.color ?? new T.Color(1,1,1)).convertLinearToSRGB();
       u.surface.value.set(override?.metallic ?? m.metalness ?? 0, override?.roughness ?? m.roughness ?? 1);
@@ -169,7 +147,8 @@ export class ThreeGeometry {
     return shader;
   }
 
-  async readChannels(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,size:Dimensions,selection:Channel[]) {
+  async readChannels(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,size:Dimensions,selection:Channel[],
+    semanticId?:(object:T.Object3D)=>number) {
     const names=selection.filter(name=>name!=="rgb" && name!=="motion");
     const pixels:ChannelPixels={};
     if(names.length===PLANES.length && PLANES.every(name=>selection.includes(name))){
@@ -194,7 +173,8 @@ export class ThreeGeometry {
       let target=this.channelTargets.get(batch.length);
       if(!target){target=captureTarget(batch.length);this.channelTargets.set(batch.length,target);}
       target.setSize(size.width,size.height);
-      batches.push(this.draw(renderer,scene,camera,size,target,source=>this.shader(source,camera,false,batch)).then(buffers=>{
+      batches.push(this.draw(renderer,scene,camera,size,target,source=>
+        this.shader(source,camera,false,batch,batch.includes("semantic")?semanticId:undefined)).then(buffers=>{
         batch.forEach((name,index)=>{
           const src=buffers[index], components=channelComponents[name];
           const out=new Uint8Array(size.width*size.height*components);

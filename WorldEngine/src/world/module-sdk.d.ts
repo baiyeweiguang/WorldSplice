@@ -10,6 +10,7 @@ export interface Entity {
   assetId?: string;
   behavior?: string;
   tags?: string[];
+  proxy?: { semanticClass: string; bbox?: { center: Vec3; halfSize: Vec3 } };
   shape?: { type: "box"; size: Vec3 } | { type: "sphere"; diameter: number } |
     { type: "mesh"; positions: number[]; indices: number[]; normals?: number[] };
   material?: { albedo: Vec3; metallic: number; roughness: number };

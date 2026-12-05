@@ -3,6 +3,7 @@ import type {RestoreContext} from "../world/client-sdk.d.ts";
 import type {WorldState} from "../world/state.ts";
 import type {GameMode} from "./game-cursor.ts";
 import type {Viewpoint} from "./protocol.ts";
+import type {LiveChannel} from "../capture-channels.ts";
 
 export type QueuedInput = NonNullable<WorldState["pendingInputs"]>[number];
 export type GameFiles = {
@@ -18,7 +19,7 @@ export type GameDraw = {
   capture?:Dimensions;
   captureImages?:boolean;
   offline?:boolean;
-  channels?:import("../capture-channels.ts").Channel[];
+  channels?:readonly LiveChannel[];
   image?:boolean;
   viewpoint?:Viewpoint;
 } & (
@@ -29,6 +30,7 @@ export type GameDraw = {
 export type GameControl =
   | {type:"advance";tick:number;inputs:QueuedInput[]}
   | {type:"save";tick:number;checkpointOnly?:boolean}
+  | {type:"inspect-entities";tick:number;entityId?:string}
   | {type:"prepare-revision";world:WorldState;assetKeys:string[];assets:GameFiles["assets"]};
 export type GameMessage = ((GameDraw|GameControl) & {id:number})
   | {type:"discard-revision";revision:number}

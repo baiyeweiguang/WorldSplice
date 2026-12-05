@@ -2,7 +2,7 @@ import { TICK_RATE, worldSchema, type WorldState } from "../world/state.ts";
 import { installHostGameInput } from "./game-input.ts";
 import { WorldSession } from "./world-session.ts";
 import type { GameView } from "./game-view.ts";
-import {CHANNELS,dlssInputs,type Channel} from "../capture-channels.ts";
+import {LIVE_CHANNELS,dlssInputs,proxyInputs,type LiveChannel} from "../capture-channels.ts";
 import {alayaInputs,captureSchema,previewCapture} from "../renderer/render-profile.ts";
 import {capturePreferences} from "../renderer/capture-preferences.ts";
 import { WORLD_API, worldSocketUrl, type ChatObservation, type ResetApproval } from "./protocol.ts";
@@ -29,8 +29,9 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
   let pinned=false;
   let session:WorldSession|undefined, selected:string|undefined, selectedEntity:string|undefined;
   const profile=element<HTMLSelectElement>("channel-profile"), options=element<HTMLDivElement>("channel-options");
-  const labels:Record<Channel,string>={rgb:"RGB",albedo:"基色",depth:"深度",metallic:"金属度",normal:"法线",roughness:"粗糙度",whiteModel:"白模",semantic:"语义遮罩",motion:"运动矢量"};
-  const boxes=CHANNELS.map(name=>{
+  const labels:Record<LiveChannel,string>={rgb:"RGB",albedo:"基色",depth:"深度",metallic:"金属度",normal:"法线",
+    roughness:"粗糙度",whiteModel:"白模",semantic:"语义遮罩",motion:"运动矢量",bbox3d:"3D 框",skeleton3d:"骨架"};
+  const boxes=LIVE_CHANNELS.map(name=>{
     const label=document.createElement("label"),box=document.createElement("input");
     box.type="checkbox";box.value=name;label.title=name;
     label.append(box,labels[name]);options.append(label);
@@ -40,20 +41,21 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
   let editSerial=0;
   const preferenceUrl=(id:string)=>import.meta.env.BASE_URL+WORLD_API+"/"+encodeURIComponent(id)+"/renderer/preferences";
   const saveStatus=element<HTMLOutputElement>("channel-save-status");
-  let custom:Channel[]=["rgb"];
-  function selectedChannels():Channel[]|undefined{
+  let custom:LiveChannel[]=["rgb"];
+  function selectedChannels():readonly LiveChannel[]{
     if(profile.value==="dlss5-input")return [...dlssInputs];
     if(profile.value==="alaya")return [...alayaInputs.required];
-    if(profile.value==="all")return [...CHANNELS];
+    if(profile.value==="proxy")return proxyInputs;
+    if(profile.value==="all")return LIVE_CHANNELS;
     return custom;
   }
   function displayChannels(){
-    const names=selectedChannels()??alayaInputs.required;
+    const names=selectedChannels();
     boxes.forEach((box,i)=>{
-      box.checked=(names as readonly Channel[]).includes(CHANNELS[i]);
+      box.checked=names.includes(LIVE_CHANNELS[i]);
       box.disabled=names.length===1 && box.checked;
     });
-    element("channel-count").textContent=names.length+" / "+CHANNELS.length;
+    element("channel-count").textContent=names.length+" / "+LIVE_CHANNELS.length;
   }
   function saveSelection(){
     if(!following || !selected || !session)return;
@@ -70,7 +72,7 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
     displayChannels();session?.selectChannels(selectedChannels());saveSelection();
   };
   options.onchange=()=>{
-    custom=CHANNELS.filter((_,i)=>boxes[i].checked);
+    custom=LIVE_CHANNELS.filter((_,i)=>boxes[i].checked);
     profile.value="custom";displayChannels();session?.selectChannels(custom);saveSelection();
   };
   displayChannels();
@@ -243,6 +245,14 @@ export function startPreview(canvas:HTMLCanvasElement):Preview {
             const observation=active.liveState(), byId=new Map(active.world.entities.map(e=>[e.id,e]));
             send([...(observation.bodies ?? []).map(p=>({...byId.get(p.id),...p})),
               ...active.world.entities.filter(e=>!observation.bodies?.some(p=>p.id===e.id))]);return;
+          }
+          case "proxy": {
+            await active.settledRevision();
+            const view = active.view;
+            const sample = await view.control({ type:"inspect-entities",tick:active.targetTick,entityId:msg.entityId });
+            if (active !== session || view !== active.view) throw Error("World changed during entity inspection");
+            send(sample);
+            return;
           }
           case "observe": await active.settledRevision();send({...observation(),activation:active.activation,activationFailure,
             state:active.liveState(),game:active.liveState().game,

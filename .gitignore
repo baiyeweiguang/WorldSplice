@@ -1,17 +1,11 @@
 /CLAUDE.local.md
-/worlds/*/output/
-/worlds/*/.pi/sessions/
-/worlds/*/.pi/world-memory/
 
+# Local world workspaces and run data
+/worlds/
 /harness-data/
-
-/worlds/*/*.lock.sqlite*
-/worlds/*/.worldsplice/*.lock.sqlite*
-
+/.scratch/
 /output/
 /demo*.mp4
-/worlds/*.log
-/worlds/*/.world-env/
 node_modules/
 
 # Local documentation and development data
@@ -24,6 +18,5 @@ docs/
 .claude/
 .codex/
 .agents/
-worlds/
 *.jsonl
 *.log

@@ -9,14 +9,13 @@ type Encoded=Stamp & {payload:Uint8Array};
 type Job=Stamp & {pixels:Uint8Array};
 type Options={url:string;prompt:string;capture:CaptureConfig;latentWindow:2|4};
 export function alayaPlanes(header:LiveFrameHeader,pixels:Uint8Array) {
-  if(!header.channels)return Uint8Array.from(pixels);
   const count=header.width*header.height;
   const packed=new Uint8Array(count*3*PLANES.length);
   for(const [i,name] of PLANES.entries()){
     const entry=header.channels.find(c=>c.name===name);
     if(!entry)throw Error("Alaya requires "+name);
     const start=i*count*3;
-    if(entry.byteLength===count*3)packed.set(pixels.subarray(entry.offset,entry.offset+entry.byteLength),start);
+    if(name!=="metallic" && name!=="roughness")packed.set(pixels.subarray(entry.offset,entry.offset+entry.byteLength),start);
     else for(let p=0;p<count;p++)packed.fill(pixels[entry.offset+p],start+3*p,start+3*p+3);
   }
   return packed;
@@ -81,7 +80,7 @@ export class AlayaSession {
   offer(h:LiveFrameHeader,pixels:Uint8Array){
     if(Date.now()<this.retryAfter)return;
     try{
-      if(h.channels && !PLANES.every(name=>h.channels!.some(c=>c.name===name))){
+      if(!PLANES.every(name=>h.channels.some(c=>c.name===name))){
         if(this.source)this.close();
         this.metrics.state="waiting-for-inputs";
         return;

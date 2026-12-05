@@ -1,6 +1,6 @@
 import {FrameStream} from "./frame-stream.ts";
-import {channelLayout} from "../capture-channels.ts";
-import {NAMED_LIVE_FORMAT} from "../live-gbuffer.ts";
+import {isPixelChannel, liveChannelLayout, type Channel, type ChannelPixels, type StructurePayloads} from "../capture-channels.ts";
+import type {EntityRegistrySnapshot} from "../proxy-channels.ts";
 import type {GameMode} from "./game-cursor.ts";
 import type {GameControl,GameDraw,GameFiles,GameMount} from "./game-messages.ts";
 import type {RestoreContext} from "../world/client-sdk.d.ts";
@@ -14,7 +14,11 @@ import type {Viewpoint} from "./protocol.ts";
 
 type Snapshot=LiveFrameHeader["state"];
 type Camera=LiveFrameHeader["camera"];
-type Rendered=Pick<LiveFrameHeader,"referenceFrame"|"referenceTick"> & {tick:number;state:Snapshot;checkpoint?:WorldState["checkpoint"];camera:Camera;projection:NonNullable<LiveFrameHeader["projection"]>;pixels?:Uint8Array<ArrayBuffer>;image?:string;rgb?:string;whiteModel?:string;channels?:import("../capture-channels.ts").ChannelPixels;semanticGroups?:string[]};
+type Rendered = Pick<LiveFrameHeader,"referenceFrame"|"referenceTick"> & {
+  tick:number;state:Snapshot;checkpoint?:WorldState["checkpoint"];camera:Camera;projection:LiveFrameHeader["projection"];
+  pixels?:Uint8Array<ArrayBuffer>;image?:string;rgb?:string;whiteModel?:string;channels?:ChannelPixels;semanticGroups?:string[];
+  registry?:EntityRegistrySnapshot;structure?:StructurePayloads;
+};
 let runtime:Promise<string>|undefined;
 async function read(url:string,signal?:AbortSignal) {
   const response=await fetch(url,{signal});
@@ -197,7 +201,7 @@ export class GameView {
   render(tick:number,capture?:Dimensions,image=false,viewpoint?:Viewpoint,submitted?:()=>void) {
     return this.requestFrame({tick,capture,image,viewpoint},submitted);
   }
-  async captureOffline(tick:number,capture:Dimensions,captureImages:boolean,channels?:import("../capture-channels.ts").Channel[]) {
+  async captureOffline(tick:number,capture:Dimensions,captureImages:boolean,channels?:Channel[]) {
     const frame=this.offlineFrame;
     const motion=channels?.includes("motion")?{stream:"offline",frame,reference:this.offlineReference}:undefined;
     const result=await this.requestFrame({tick,capture,captureImages,channels,motion,offline:true});
@@ -234,7 +238,7 @@ export class GameView {
   }
   /** Freeze identity and physics before crossing the MessagePort or awaiting GPU readback. */
   async capture(physics:Clock,baseline:WorldState,image:boolean,viewpoint?:Viewpoint,submitted?:()=>void) {
-    if(!viewpoint && this.stream.channels?.includes("motion")){
+    if(!viewpoint && this.stream.channels.includes("motion")){
       const stream=this.stream.id,round=physics.roundId;
       while(this.motionWork)await this.motionWork.catch(()=>{});
       if(this.stream.id!==stream || physics.roundId!==round)throw Error("Stream changed while waiting for motion capture");
@@ -248,7 +252,7 @@ export class GameView {
     const tick=physics.targetTick, roundId=physics.roundId;
     const streamId=this.stream.id;
     const names=this.stream.channels;
-    const motion=!viewpoint && names?.includes("motion")?{stream:streamId,frame:this.stream.nextIndex(),
+    const motion=!viewpoint && names.includes("motion")?{stream:streamId,frame:this.stream.nextIndex(),
       reference:this.publishedMotion?.stream===streamId?this.publishedMotion.frame:null}:undefined;
     const rendered=this.requestFrame({tick,capture:this.stream.capture,image,viewpoint,channels:names,motion},submitted);
     // GPU fences can resolve out of order. Publish completed samples in submission order.
@@ -258,24 +262,20 @@ export class GameView {
     const result=await ordered;
     if(this.stopped || roundId!==physics.roundId || streamId!==this.stream.id)
       throw Error("World or stream changed during capture");
-    let pixels=result.pixels;
-    const channels=names && channelLayout(names,this.stream.capture);
-    if(channels){
-      const last=channels.at(-1)!;
-      pixels=new Uint8Array(last.offset+last.byteLength);
-      for(const channel of channels){
-        const data=result.channels?.[channel.name];
-        if(data?.length!==channel.byteLength)throw Error("Incomplete channel "+channel.name);
-        pixels.set(data,channel.offset);
-      }
+    const channels=liveChannelLayout(names,this.stream.capture,result.structure);
+    const last=channels.at(-1)!;
+    const payload=new Uint8Array(last.offset+last.byteLength);
+    for(const {name,offset,byteLength} of channels){
+      const data=isPixelChannel(name) ? result.channels?.[name] : result.structure?.[name]?.bytes;
+      if(data?.byteLength!==byteLength)throw Error("Incomplete channel "+name);
+      payload.set(data,offset);
     }
-    if(!pixels) throw Error("Incomplete geometry frame");
     const frame:LiveFrameHeader={width:this.stream.capture.width,height:this.stream.capture.height,format:LIVE_FORMAT,worldId:baseline.worldId,worldRevision:baseline.revision,
       baselineRevision:baseline.revision,roundId,streamId,frame:motion?.frame??this.stream.nextIndex(),tick,tickRate:TICK_RATE,
+      channels,registryRevision:result.registry?.revision ?? 0,
       camera:result.camera,projection:result.projection,state:result.state};
-    if(channels)Object.assign(frame,{format:NAMED_LIVE_FORMAT,channels,semanticGroups:result.semanticGroups});
-    if(names?.includes("motion"))Object.assign(frame,{referenceFrame:result.referenceFrame,referenceTick:result.referenceTick});
-    const published=!viewpoint && this.stream.publish(frame,pixels,baseline);
+    if(names.includes("motion"))Object.assign(frame,{referenceFrame:result.referenceFrame,referenceTick:result.referenceTick});
+    const published=!viewpoint && this.stream.publish(frame,payload,baseline,result.registry);
     if(motion && published)this.publishedMotion={stream:streamId,frame:motion.frame};
     const sample={image:result.image,frame,published};
     if(image && !viewpoint){

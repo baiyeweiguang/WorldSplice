@@ -6,7 +6,7 @@ import {readFile} from 'node:fs/promises';
 import {deflateSync,inflateSync} from 'node:zlib';
 import {WebSocket,WebSocketServer} from 'ws';
 import {decodeLiveFrame,encodeLiveFrame,MAX_LIVE_PACKET_BYTES} from '../../live-gbuffer.ts';
-import {channelLayout} from '../../capture-channels.ts';
+import {liveChannelLayout} from '../../capture-channels.ts';
 
 const source=new URL(process.env.DLSS_SOURCE_URL ?? 'ws://127.0.0.1:5176/api/worlds/dark-souls/gbuffer');
 if(!['ws:','wss:'].includes(source.protocol)) throw Error('Invalid source URL');
@@ -83,8 +83,8 @@ async function render(job){
     const start=performance.now();
     const output=await gpu.render(header,Buffer.concat([channel(rgb),channel(motion)]),used);
     if(stream!==owner || worker!==gpu)return;
-    const {referenceFrame,referenceTick,semanticGroups,baseline,...rest}=header;
-    const outHeader={...rest,streamId:owner.outputId,channels:channelLayout(['rgb'],header)};
+    const {referenceFrame,referenceTick,registry,baseline,...rest}=header;
+    const outHeader={...rest,streamId:owner.outputId,registryRevision:0,channels:liveChannelLayout(['rgb'],header)};
     if(!baselinePacket)outHeader.baseline=owner.baseline;
     latest=Buffer.from(encodeLiveFrame(outHeader,output));
     baselinePacket??=latest;
@@ -121,7 +121,7 @@ function subscribe(){
         if(!header.baseline)throw Error('Waiting for source baseline');
         stream={id:header.streamId,outputId:randomUUID(),baseline:header.baseline};
       }
-      const rgb=header.channels?.find(c=>c.name==='rgb'), motion=header.channels?.find(c=>c.name==='motion');
+      const rgb=header.channels.find(c=>c.name==='rgb'), motion=header.channels.find(c=>c.name==='motion');
       if(!rgb || !motion){status.state='waiting-for-rgb-motion';return;}
       if(pending)status.dropped++;
       pending={header,pixels,owner:stream,rgb,motion};

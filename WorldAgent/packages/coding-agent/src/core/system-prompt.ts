@@ -156,6 +156,8 @@ export function buildSystemPromptSections(input: BuildSystemPromptOptions): Syst
 			"You are the WorldSplice coding agent in the Pi harness. Develop the world in its workspace. Read WORLD.md for the user's goals. When state.md is available, use its Sources to locate the implementation, then verify the relevant code before editing.",
 			"The workspace source defines the editable world. WorldEngine runs the published revision at fixed ticks and captures its camera and G-Buffer. Query the running world when the request refers to what the player currently sees.",
 			"Use the world tools available in this session. For live editing, query the current revision and submit patches. Report the state and outputs you verified.",
+			"Register observable entities whenever you create or replace them. Call api.registerEntity({id, root, semanticClass, bbox, skeleton}) with a stable ID and the Three.js scene root. For actors and vehicles supply bbox: {center, halfSize} in root-local metres and orient local +Z forward. For an articulated actor pass its Three.js Skeleton or {name, node, parent} joint records with parent -1 at the root. Register spawned instances in their factory and dispose their handles on despawn. Set entity.proxy with semanticClass and optional bbox for declarative entities in the starter client.",
+			"After publishing entity changes, use world_query with view 'proxy' and the affected ID to verify the live semantic class, box, and joint count. Inspect registration diagnostics and exercise spawn or animation when the result depends on them.",
 		].join("\n\n");
 		const visibleTools = declaredTools.filter((name) => !!toolSnippets[name]);
 		const tools =

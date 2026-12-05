@@ -6,8 +6,10 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import * as BufferGeometryUtils from "three/addons/utils/BufferGeometryUtils.js";
 import { ThreeGeometry } from "./three-geometry.ts";
+import { EntityRegistry } from "./entity-registry.ts";
+import { isPixelChannel, usesEntityRegistry } from "../capture-channels.ts";
 import { installGameCursor } from "./game-cursor.ts";
-import type { DeviceInput, PreparedRevision, WorldClient } from "../world/client-sdk.d.ts";
+import type { DeviceInput, EntityRegistration, PreparedRevision, WorldClient } from "../world/client-sdk.d.ts";
 import type { Json } from "../world/module-sdk.d.ts";
 import type { WorldState, WorldMaterial } from "../world/state.ts";
 import type { LiveFrameHeader } from "../live-gbuffer.ts";
@@ -85,6 +87,7 @@ window.addEventListener("message",async function mount(event) {
     camera.position.fromArray(settings.position);
     camera.lookAt(...settings.target);
     const geometry=new ThreeGeometry();
+    const entities=new EntityRegistry(scene);
     let cameraEpoch=0;
     let committedTick=world.tick;
     const libraries=Object.fromEntries(Object.entries(libraryFiles).map(([id,bytes])=>
@@ -93,13 +96,14 @@ window.addEventListener("message",async function mount(event) {
     if(!code)throw Error("Missing published world entry");
     const module:WorldClient=new Function(code+"\nreturn worldModule.default")();
     const api={canvas,scene,camera,assets,libraries,world,checkpoint:world.checkpoint,hostInput,
+      registerEntity:(entity:EntityRegistration)=>entities.register(entity),
       cameraCut:()=>{cameraEpoch++;},
       surface:(mesh:THREE.Mesh,m:WorldMaterial)=>geometry.surfaces.set(mesh,m),
       captureGeometry:(mesh:THREE.Mesh,proxy:THREE.BufferGeometry)=>geometry.proxies.set(mesh,proxy),
       viewOnly:(object:THREE.Object3D)=>{object.userData.viewOnly=true;},
       input:(value:Json)=>port.postMessage({type:"input",value})};
     const view=await module.mount(api);
-    geometry.setGroups(scene,world.entities);
+    entities.bindWorld(world.entities);
     if(!view || ![view.step,view.syncScene,view.observe].every(fn=>typeof fn==="function"))
       throw Error("World entry must provide step, syncScene and observe");
     let failure:unknown;
@@ -175,6 +179,7 @@ window.addEventListener("message",async function mount(event) {
       }
       work=work.then(async()=>{
         let committing:Revision|undefined;
+        let previousRegistrations:ReturnType<EntityRegistry["checkpoint"]>|undefined;
         const beforeWorld=api.world,beforeAssets=api.assets;
         try {
           if(failure)throw failure;
@@ -209,14 +214,22 @@ window.addEventListener("message",async function mount(event) {
             }});
             return;
           }
+          if(data.type==="inspect-entities"){
+            view.syncScene();
+            scene.updateMatrixWorld(true);
+            port.postMessage({id:data.id,tick:committedTick,value:{
+              tick:committedTick,revision:api.world.revision,...entities.inspect(data.entityId),
+            }});
+            return;
+          }
           if(data.type==="commit-revision"){
             cameraEpoch++;
             if(!prepared?.plan || prepared.world.revision!==data.revision)throw Error("Revision was not prepared");
             committing=prepared;
+            previousRegistrations=entities.checkpoint();
             const result:unknown=prepared.plan.commit();
             if(result!==undefined)throw Error("Revision commit must finish synchronously");
             api.world=prepared.world;
-            geometry.setGroups(scene,prepared.world.entities);
             api.assets=prepared.assets;
           }
           // Paired offline images use the capture grid; the interactive canvas still letterboxes.
@@ -228,6 +241,7 @@ window.addEventListener("message",async function mount(event) {
           camera.aspect=aspect;
           camera.updateProjectionMatrix();
           view.syncScene();
+          if (committing) entities.bindWorld(api.world.entities);
           const state=JSON.parse(JSON.stringify(view.observe())) as Snapshot;
           const active=data.viewpoint ? camera.clone() : camera;
           if(data.viewpoint) {
@@ -251,7 +265,13 @@ window.addEventListener("message",async function mount(event) {
             viewport:[0,0,canvas.width,canvas.height],coordinates:"three-rh-y-up"};
           const health={width,height,viewportDrawCalls:renderer.info.render.calls,frameAgeMs:0,status:renderer.getContext().isContextLost()?"context-lost":"ready"};
           const rgb=data.captureImages ? png(canvas) : undefined;
-          const selected=data.channels && data.capture ? geometry.readChannels(renderer,scene,active,data.capture,data.channels) : undefined;
+          // Copy metadata and transforms at submission, before readback can yield to later ticks.
+          const names = data.capture && data.channels;
+          const proxy = names && !data.offline && usesEntityRegistry(names) ? entities.sample(names) : undefined;
+          const offlineSemantic = data.offline && names?.includes("semantic") ? entities.offlineSemantic() : undefined;
+          const semanticId = proxy ? (object:THREE.Object3D) => entities.semanticId(object) : offlineSemantic?.id;
+          const selected=data.capture && names ?
+            geometry.readChannels(renderer,scene,active,data.capture,names.filter(isPixelChannel),semanticId) : undefined;
           const motion=data.channels?.includes("motion") && data.capture ?
             geometry.readMotion(renderer,scene,active,data.capture,data.motion,data.tick,cameraEpoch):undefined;
           const selectedRgb=data.channels?.includes("rgb") && data.capture?
@@ -280,12 +300,13 @@ window.addEventListener("message",async function mount(event) {
           port.postMessage({...committed,type:"submitted",inspection:!!data.viewpoint});
           // Issued read commands reference this draw even if later ticks render before their fences resolve.
           if(selected){
-            const semanticGroups=data.channels?.includes("semantic")?geometry.semanticGroups:undefined;
             void Promise.all([selected,motion?.pixels,selectedRgb]).then(([channels,vectors,color])=>{
               if(color)channels.rgb=color;
               if(vectors)channels.motion=vectors;
-              port.postMessage({...committed,image,channels,semanticGroups,referenceFrame:motion?.referenceFrame,
-                referenceTick:motion?.referenceTick},Object.values(channels).map(bytes=>bytes.buffer));
+              const transfer = Object.values(channels).map(bytes => bytes.buffer);
+              for (const channel of Object.values(proxy?.structure ?? {})) transfer.push(channel.bytes.buffer);
+              port.postMessage({...committed,image,channels, ...proxy, semanticGroups:offlineSemantic?.groups,
+                referenceFrame:motion?.referenceFrame,referenceTick:motion?.referenceTick},transfer);
             },error=>port.postMessage({id:data.id,error:String(error)}));
           } else if(pending) {
             void pending.then(({pixels,whiteModel})=>port.postMessage({...committed,pixels,image,rgb,whiteModel},[pixels.buffer]),
@@ -295,7 +316,8 @@ window.addEventListener("message",async function mount(event) {
           if(committing){
             api.world=beforeWorld;api.assets=beforeAssets;
             try{discardRevision();}catch(reason){error=new Error("Revision rollback failed: "+String(reason),{cause:error});}
-            geometry.setGroups(scene,beforeWorld.entities);
+            entities.restore(previousRegistrations!);
+            entities.bindWorld(beforeWorld.entities);
           }
           port.postMessage({id:data.id,error:String(error)});
         }

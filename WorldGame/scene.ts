@@ -1,6 +1,6 @@
 import {BoxGeometry,BufferGeometry,Color,Float32BufferAttribute,Group,Mesh,MeshBasicMaterial,SphereGeometry,Texture} from "three";
 import {GLTFLoader} from "three/addons/loaders/GLTFLoader.js";
-import type {RevisionUpdate} from "@worldsplice/client";
+import type {EntityRegistration, EntityRegistrationHandle, RevisionUpdate} from "@worldsplice/client";
 import type {Client,Item,Material,Frame,PresetWorld} from "./view-types";
 
 type Surface=Mesh<BufferGeometry,MeshBasicMaterial>;
@@ -9,6 +9,19 @@ type EntityChange={
   before?:Item;after?:Item;
   oldVisual?:SceneEntity;newVisual?:SceneEntity;
 };
+
+function localBox(entity: Item): EntityRegistration["bbox"] {
+  if (entity.proxy?.bbox) return entity.proxy.bbox;
+  if (entity.assetId || entity.body.type !== "dynamic") return;
+  if (entity.shape.type === "box") {
+    const [x,y,z] = entity.shape.size;
+    return { center:[0,0,0], halfSize:[x/2,y/2,z/2] };
+  }
+  if (entity.shape.type === "sphere") {
+    const r = entity.shape.diameter / 2;
+    return { center:[0,0,0], halfSize:[r,r,r] };
+  }
+}
 
 function disposeVisual({node}:SceneEntity) {
   node.traverse(object=>{
@@ -41,6 +54,14 @@ export async function buildScene(api:Client) {
   }
   let ground=makeGround(world.ground);
   scene.add(ground);
+  const registerGround = (root:Surface) => api.registerEntity({ id:"environment:ground",root,semanticClass:"terrain" });
+  let groundRegistration = registerGround(ground);
+  let registrations = new Map<string, EntityRegistrationHandle>();
+  function registerVisual({ node }: SceneEntity, entity: Item) {
+    registrations.set(entity.id, api.registerEntity({
+      id:entity.id,root:node,semanticClass:entity.proxy?.semanticClass ?? "unknown",bbox:localBox(entity),
+    }));
+  }
   const entities=new Map<string,Group>();
   const visuals=new Map<string,SceneEntity>();
   const loader=new GLTFLoader();
@@ -80,6 +101,7 @@ export async function buildScene(api:Client) {
     scene.add(visual.node);
     visuals.set(entity.id,visual);
     entities.set(entity.id,visual.node);
+    registerVisual(visual,entity);
   }
   async function prepareRevision({previous,next,assets,signal}:RevisionUpdate<PresetWorld>) {
     const changes:EntityChange[]=[];
@@ -87,7 +109,8 @@ export async function buildScene(api:Client) {
     const after=new Map(next.entities.map(entity=>[entity.id,entity]));
     const oldGround=ground;
     const newGround=previous.ground.size===next.ground.size?ground:makeGround(next.ground);
-    let attempted=false;
+    let previousRegistrations:typeof registrations|undefined;
+    const previousGroundRegistration=groundRegistration;
     function install(forward:boolean) {
       const from=forward?oldGround:newGround,to=forward?newGround:oldGround;
       if(from!==to){scene.remove(from);scene.add(to);}
@@ -132,8 +155,31 @@ export async function buildScene(api:Client) {
       signal.throwIfAborted();
     }catch(error){dispose(false);throw error;}
     return {
-      commit(){attempted=true;install(true);dispose(true);},
-      discard(){if(attempted)install(false);dispose(false);},
+      commit(){
+        previousRegistrations=registrations;
+        registrations=new Map(registrations);
+        install(true);
+        if(newGround!==oldGround) {
+          groundRegistration.dispose();
+          groundRegistration=registerGround(ground);
+        }
+        for(const change of changes) {
+          const id=(change.after ?? change.before)!.id;
+          registrations.get(id)?.dispose();
+          registrations.delete(id);
+          if(change.after && change.newVisual)registerVisual(change.newVisual,change.after);
+        }
+        dispose(true);
+      },
+      discard(){
+        if(previousRegistrations){
+          install(false);
+          // The engine restores the registrations when it rolls back the draw.
+          registrations=previousRegistrations;
+          groundRegistration=previousGroundRegistration;
+        }
+        dispose(false);
+      },
     };
   }
   const shots=new Map<number,Mesh>();

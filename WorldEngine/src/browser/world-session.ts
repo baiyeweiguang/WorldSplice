@@ -9,6 +9,7 @@ import {FrameStream} from "./frame-stream.ts";
 import type {GameFiles,QueuedInput} from "./game-messages.ts";
 import {GameView,clientPlugin,loadGameFiles} from "./game-view.ts";
 import type {ActivationMode,RevisionActivation} from "./protocol.ts";
+import type {Channel, LiveChannel} from "../capture-channels.ts";
 
 type Saved = {data:WorldState["checkpoint"];state:LiveFrameHeader["state"]};
 type StagedRevision =
@@ -105,13 +106,13 @@ export class WorldSession {
     if(this.applying)await this.settledRevision();
     return this.view.render(this.targetTick,size,image);
   }
-  async captureOffline(size:Dimensions,images:boolean,channels?:import("../capture-channels.ts").Channel[]){
+  async captureOffline(size:Dimensions,images:boolean,channels?:Channel[]){
     if(this.applying)await this.settledRevision();
     return this.view.captureOffline(this.targetTick,size,images,channels);
   }
   present(status:(text:string)=>void){if(!this.applying)this.view.present(this,this.world,status);}
   broadcast(url?:string){if(this.stream.connect(url))this.view.streamChanged();}
-  selectChannels(names?:import("../capture-channels.ts").Channel[]){
+  selectChannels(names:readonly LiveChannel[]){
     this.stream.channels=names;
     this.stream.rotate();
     this.view.streamChanged();

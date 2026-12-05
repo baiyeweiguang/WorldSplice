@@ -1,5 +1,6 @@
 import type {PerspectiveCamera, Scene, Mesh} from "three";
 import type {Entity,Vec3} from "@worldsplice/sdk";
+import type {WorldClientApi} from "@worldsplice/client";
 export type Material={albedo:Vec3;metallic:number;roughness:number};
 export type Shape=NonNullable<Entity["shape"]>|{type:"meshRef";hash:string};
 export type Item=Omit<Entity,"material"|"shape"|"rotation"|"body">&{
@@ -30,6 +31,7 @@ export type Client={
   libraries:{physics:{create(world:PresetWorld,assets:Record<string,ArrayBuffer>):Promise<Simulation>}};
   camera:PerspectiveCamera;scene:Scene;input:(event:unknown)=>void;assets:Record<string,ArrayBuffer>;
   surface(mesh:Mesh,material:Material):void;world:PresetWorld;
+  registerEntity:WorldClientApi["registerEntity"];
 };
 
 export type PresetSave={

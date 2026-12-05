@@ -51,7 +51,9 @@ const cameraViewSchema = Type.Object({
 });
 const querySchema = Type.Object({
 	view: Type.Optional(
-		Type.Union(["summary", "entities", "assets", "screenshot", "patch", "modules"].map((view) => Type.Literal(view))),
+		Type.Union(
+			["summary", "entities", "assets", "screenshot", "patch", "modules", "proxy"].map((view) => Type.Literal(view)),
+		),
 	),
 	id: Type.Optional(Type.String()),
 	key: Type.Optional(Type.Object({ streamId: Type.String(), frame: Type.Integer({ minimum: 0 }) })),
@@ -106,6 +108,15 @@ const entityFields = {
 	),
 	collisionBoxes: Type.Optional(
 		Type.Array(Type.Object({ center: worldPoint, size: boxSize }), { minItems: 1, maxItems: 256 }),
+	),
+	proxy: Type.Optional(
+		Type.Object(
+			{
+				semanticClass: Type.String({ pattern: "^[a-z][a-z0-9_-]{0,63}$" }),
+				bbox: Type.Optional(Type.Object({ center: worldPoint, halfSize: boxSize })),
+			},
+			{ description: "Semantic class and optional render proxy box in entity-local metres" },
+		),
 	),
 	shape: Type.Optional(shape),
 	material: Type.Optional(material),
@@ -371,7 +382,7 @@ export function createWorldToolDefinitions(cwd: string, root: string) {
 			name: "world_query",
 			label: "Query World",
 			description:
-				"Read the current revision, saved ground, camera and gravity, plus live player pose, selection, tick, round status and rendering status.",
+				"Read the current world revision and live state. Use view=proxy with an optional entity id to verify registered semantic classes, boxes, skeletons, and diagnostics after publishing.",
 			parameters: querySchema,
 			execute: async (_id, input, signal) =>
 				input.view === "screenshot"

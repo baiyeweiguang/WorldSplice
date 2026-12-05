@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { behaviorOptions, gameEvent, playerBinding, playState, roundState, tags } from "./game-contract.ts";
+import { entityProxySchema } from "./entity-proxy.ts";
 
 // 每个 tick 代表 1/60 秒，预览、读档重放和离线采集共用这个物理时钟。
 export { TICK_RATE } from "./clock.ts";
@@ -78,6 +79,7 @@ export const entitySchema = z.strictObject({
   id: idSchema,
   behavior: idSchema.optional(),
   tags: tags.optional(),
+  proxy: entityProxySchema.optional(),
   name: z.string().trim().min(1).max(160).optional(),
   assetId: idSchema.optional(),
   // GLB 内容的 SHA-256，固定存档和历史回放使用的资产版本。
@@ -252,6 +254,6 @@ export function applyWorldPatch(world: WorldState, input: unknown): WorldState {
   // 按顺序执行完所有操作后校验整份快照，调用方随后才会保存。
   const values = [...entities.values()];
   const version = values.some(e => e.shape.type === "mesh" || e.shape.type === "meshRef" || e.behavior) ? 3 :
-    values.some(e => e.name || e.assetId || e.scale || e.collisionBoxes) ? 2 : 1;
+    values.some(e => e.name || e.assetId || e.scale || e.collisionBoxes || e.proxy) ? 2 : 1;
   return worldSchema.parse({ ...next, schemaVersion: Math.max(next.schemaVersion, version), entities: values });
 }

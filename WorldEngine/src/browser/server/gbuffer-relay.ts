@@ -1,23 +1,57 @@
 import { WebSocket } from "ws";
-import type {LiveFrameHeader} from "../../live-gbuffer.ts";
-import type {Dimensions} from "../../gbuffer.ts";
-import { decodeLiveFrame } from "../../live-gbuffer.ts";
-import { frameBytes } from "../../gbuffer.ts";
+import { decodeLiveFrame, encodeLiveFrame, type LiveFrameHeader } from "../../live-gbuffer.ts";
+import { usesEntityRegistry } from "../../capture-channels.ts";
+import { readProxyChannels, type CaptureEntity } from "../../proxy-channels.ts";
+import type { Dimensions } from "../../gbuffer.ts";
+import type { WorldState } from "../../world/state.ts";
 
-// 每个世界最多有一个发布连接，缓存最近一帧供新订阅者立即读取。
-type Channel = {
-  publisher?: WebSocket; subscribers: Set<WebSocket>; latest?: Buffer; baseline?: Buffer;
-  last?: {streamId:string;frame:number;tick:number;roundId:string;worldRevision:number;worldId:string};
+type Published = {
+  header: LiveFrameHeader;
+  packet: Buffer;
+  payload: Uint8Array;
+  baseline: WorldState;
+  baselinePacket: Buffer;
+  registry?: Map<number, CaptureEntity>;
+  registryPacket?: Buffer;
+  withBaseline?: Uint8Array;
+  withRegistry?: Uint8Array;
 };
+type Channel = { publisher?: WebSocket; subscribers: Set<WebSocket>; latest?: Published };
 
-/** 校验发布的实时帧，并按工作区向订阅者转发。 */
-export function createGBufferRelay(output?:{
-    size(workspace:string):Dimensions;
-    offer(workspace:string,header:LiveFrameHeader,pixels:Uint8Array):void;
-    close(workspace:string):void;
-  }) {
+/** Validate and relay the current sample, replaying the matching metadata when necessary. */
+export function createGBufferRelay(output?: {
+  size(workspace: string): Dimensions;
+  offer(workspace: string, header: LiveFrameHeader, pixels: Uint8Array): void;
+  close(workspace: string): void;
+}) {
   const channels = new Map<string, Channel>();
-  const deliveredBaseline=new WeakMap<WebSocket,Buffer>();
+  const delivered = new WeakMap<WebSocket, { streamId: string; registryRevision: number }>();
+
+  function send(subscriber: WebSocket, current: Published) {
+    const { header, baseline, registry, payload, packet } = current;
+    const seen = delivered.get(subscriber);
+    const needBaseline = seen?.streamId !== header.streamId;
+    const needRegistry = registry && (needBaseline || seen?.registryRevision !== header.registryRevision);
+    if ((needBaseline && !header.baseline) || (needRegistry && !header.registry)) {
+      const cache = needBaseline ? "withBaseline" : "withRegistry";
+      try {
+        current[cache] ??= encodeLiveFrame({
+          ...header,
+          baseline: needBaseline ? baseline : header.baseline,
+          registry: needRegistry ? [...registry.values()] : header.registry,
+        }, payload);
+      } catch {
+        // Individually valid metadata can exceed the header limit when combined with the latest state.
+        const { baselinePacket, registryPacket } = current;
+        if (needBaseline && baselinePacket !== packet) subscriber.send(baselinePacket);
+        if (needRegistry && registryPacket && registryPacket !== packet &&
+          (!needBaseline || registryPacket !== baselinePacket)) subscriber.send(registryPacket);
+      }
+      subscriber.send(current[cache] ?? packet);
+    } else subscriber.send(packet);
+    delivered.set(subscriber, { streamId: header.streamId, registryRevision: header.registryRevision });
+  }
+
   return function attach(workspace: string, socket: WebSocket, publish: boolean): void {
     const channel: Channel = channels.get(workspace) ?? { subscribers: new Set() };
     channels.set(workspace, channel);
@@ -28,18 +62,12 @@ export function createGBufferRelay(output?:{
         output?.close(workspace);
         channel.publisher = undefined;
         channel.latest = undefined;
-        channel.baseline = undefined;
       }
       if (!channel.publisher && channel.subscribers.size === 0) channels.delete(workspace);
     });
-
     if (!publish) {
       channel.subscribers.add(socket);
-      if (channel.baseline) {
-        socket.send(channel.baseline);
-        deliveredBaseline.set(socket,channel.baseline);
-      }
-      if (channel.latest && channel.latest !== channel.baseline) socket.send(channel.latest);
+      if (channel.latest) send(socket, channel.latest);
       return;
     }
     if (channel.publisher?.readyState === WebSocket.OPEN) {
@@ -48,35 +76,42 @@ export function createGBufferRelay(output?:{
     }
     channel.publisher = socket;
     channel.latest = undefined;
-    channel.baseline = undefined;
-    channel.last = undefined;
-    socket.on("message", (data, binary) => {
-      if (channel.publisher !== socket) return;
+    socket.on("message", (packet, binary) => {
+      if (channel.publisher !== socket || socket.readyState !== WebSocket.OPEN) return;
       try {
-        if (!binary || !Buffer.isBuffer(data)) throw new Error("Expected a binary WebSocket frame");
-        const {header,pixels} = decodeLiveFrame(data);
-        const size=output?.size(workspace);
-        if(size && (header.width!==size.width || header.height!==size.height))throw Error("Unexpected capture dimensions");
-        const last=channel.last;
-        if(last?.streamId===header.streamId) {
-          if(header.frame<=last.frame || header.tick<last.tick || header.roundId!==last.roundId ||
-            header.worldRevision!==last.worldRevision || header.worldId!==last.worldId)
-            throw Error("Frame is out of order or changed identity within a stream");
-        } else if(!header.baseline)throw Error("Missing baseline for new stream");
-        channel.last={streamId:header.streamId,frame:header.frame,tick:header.tick,
-          roundId:header.roundId,worldRevision:header.worldRevision,worldId:header.worldId};
-        output?.offer(workspace,header,pixels);
-        channel.latest = data;
-        if (header.baseline) channel.baseline = data;
-        // 各订阅连接独立检查积压，慢连接会跳帧。
+        if (!binary || !Buffer.isBuffer(packet)) throw Error("Expected a binary WebSocket frame");
+        const { header, pixels:payload } = decodeLiveFrame(packet);
+        const size = output?.size(workspace);
+        if (size && (header.width !== size.width || header.height !== size.height))
+          throw Error("Unexpected capture dimensions");
+        const previous = channel.latest;
+        const last = previous?.header;
+        const sameStream = last?.streamId === header.streamId;
+        if (sameStream && (header.frame <= last.frame || header.tick < last.tick || header.roundId !== last.roundId ||
+          header.worldRevision !== last.worldRevision || header.worldId !== last.worldId ||
+          header.registryRevision < last.registryRevision || header.width !== last.width || header.height !== last.height ||
+          header.channels.length !== last.channels.length ||
+          header.channels.some(({ name }, i) => name !== last.channels[i].name)))
+          throw Error("Frame is out of order or changed identity within a stream");
+        const baseline = sameStream ? previous!.baseline : header.baseline;
+        if (!baseline) throw Error("Missing baseline for new stream");
+        let registry = sameStream ? previous!.registry : undefined;
+        if (usesEntityRegistry(header.channels.map(channel => channel.name))) {
+          if (!sameStream || header.registryRevision !== last.registryRevision) {
+            if (!header.registry) throw Error("Missing entity registry for this frame");
+            registry = new Map(header.registry.map(entry => [entry.index, entry]));
+          } else if (header.registry) throw Error("Unexpected registry for the current revision");
+          readProxyChannels(header.channels, payload, registry!);
+        }
+        output?.offer(workspace, header, payload);
+        const current = channel.latest = {
+          header, packet, payload, baseline, registry,
+          baselinePacket: sameStream ? previous!.baselinePacket : packet,
+          registryPacket: header.registry ? packet : sameStream ? previous!.registryPacket : undefined,
+        };
         for (const subscriber of channel.subscribers) {
-          if (subscriber.readyState === WebSocket.OPEN && subscriber.bufferedAmount <= pixels.byteLength) {
-            if(channel.baseline && deliveredBaseline.get(subscriber)!==channel.baseline) {
-              if(channel.baseline!==data)subscriber.send(channel.baseline);
-              deliveredBaseline.set(subscriber,channel.baseline);
-            }
-            subscriber.send(data);
-          }
+          if (subscriber.readyState === WebSocket.OPEN && subscriber.bufferedAmount <= packet.byteLength)
+            send(subscriber, current);
         }
       } catch {
         socket.close(1003, "G-Buffer 帧无效");

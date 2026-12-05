@@ -1,5 +1,5 @@
 /** Type-only API for a published game/client.ts inside the Three.js iframe. */
-import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, Scene } from "three";
+import type { BufferGeometry, Mesh, Object3D, PerspectiveCamera, Scene, Skeleton } from "three";
 import type { Entity, Json, Vec3 } from "@worldsplice/sdk";
 
 export interface ClientFrame {
@@ -8,12 +8,27 @@ export interface ClientFrame {
   game?:Record<string,Json>;
   [field:string]:Json|undefined;
 }
+export interface EntityRegistration {
+  /** Stable identity within the world. Children inherit the nearest registered root. */
+  id: string;
+  root: Object3D;
+  semanticClass: string;
+  /** Optional box in root-local metres. Use local +Z as forward for oriented subjects. */
+  bbox?: { center: Vec3; halfSize: Vec3 };
+  /** Bind animated bones or list procedural joints. A root joint has parent -1. */
+  skeleton?: Skeleton | ReadonlyArray<{ name: string; node: Object3D; parent: number }>;
+}
+export interface EntityRegistrationHandle {
+  /** Remove this registration when its scene object despawns. Safe to call twice. */
+  dispose(): void;
+}
 export interface WorldClientApi {
   canvas:HTMLCanvasElement;
   /** True when the preview can deliver deviceInput events across a client replacement. */
   hostInput?:boolean;
   libraries:Record<string,unknown>;
   checkpoint?:Json;
+  registerEntity(entity: EntityRegistration): EntityRegistrationHandle;
   captureGeometry(mesh:Mesh,proxy:BufferGeometry):void;
   viewOnly(object:Object3D):void;
   scene:Scene;

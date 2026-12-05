@@ -7,6 +7,8 @@ import { z } from "zod";
 import type { WorldState } from "../../world/state.ts";
 import { moduleStatus } from "../../world/module-build.ts";
 import { roundState } from "../../world/game-contract.ts";
+import { entityCaptureId } from "../../proxy-channels.ts";
+import { semanticClassSchema } from "../../world/entity-proxy.ts";
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const viewpoint = z.strictObject({
@@ -20,7 +22,7 @@ const viewpoint = z.strictObject({
 const querySchema = z.union([
   z.strictObject({ view: z.literal("camera"), camera: viewpoint }),
   z.strictObject({
-    view: z.enum(["summary", "entities", "assets", "screenshot", "patch", "modules"]).default("summary"),
+    view: z.enum(["summary", "entities", "assets", "screenshot", "patch", "modules", "proxy"]).default("summary"),
     id: z.string().optional(),
     key:z.object({streamId:z.uuid(),frame:z.int().nonnegative()}).optional(),
     radius: z.number().nonnegative().optional(),
@@ -33,11 +35,29 @@ type RuntimeRequest =
   | { type: "restart" }
   | { type: "prepare" | "apply"; state: WorldState }
   | { type: "reset"; state: WorldState; deadline: number }
+  | { type: "proxy"; entityId?: string }
   | Omit<ResetApproval, "id">
   | { type: "observe" | "poses" } | { type:"screenshot";key?:{streamId:string;frame:number} };
 
 const resetSchema = z.strictObject({ reason: z.string().trim().min(1).max(300) });
 const physicsSchema = z.strictObject({ action: z.enum(["play", "pause"]) });
+const proxySummarySchema = z.strictObject({
+  tick: z.int().nonnegative(),
+  revision: z.int().nonnegative(),
+  registryRevision: z.int().nonnegative(),
+  count: z.int().nonnegative(),
+  truncated: z.boolean(),
+  entities: z.array(z.strictObject({
+    id: entityCaptureId,
+    index: z.int().min(2).max(65535).optional(),
+    semanticClass: semanticClassSchema,
+    bbox: z.boolean(),
+    joints: z.int().nonnegative(),
+    status: z.enum(["visible", "hidden", "detached", "view-only", "unavailable"]),
+    source: z.enum(["registered", "declared", "legacy"]),
+  })).max(100),
+  diagnostics: z.array(z.strictObject({ id: entityCaptureId, error: z.string() })),
+});
 const physicsStatusSchema = z.strictObject({
   playing: z.boolean(),
   tick: z.int().nonnegative(),
@@ -154,6 +174,11 @@ export class RuntimeBridge {
       return this.call(q.view==="camera" ? {type:"camera",camera:q.camera} : {type:"screenshot",key:q.key});
     }
     const state = await this.current();
+    if (q.view === "proxy") {
+      const entityId = q.id === undefined ? undefined : entityCaptureId.parse(q.id);
+      const live = this.online ? proxySummarySchema.parse(await this.call({ type:"proxy", entityId })) : null;
+      return { worldId:state.worldId, publishedRevision:state.revision, activeRevision:live?.revision ?? null, live };
+    }
     if (q.view === "modules") return { revision: state.revision, modules: await moduleStatus(this.workspace, state.modules ?? [], q.id) };
     if (q.view === "patch") {
       const id = z.uuid().parse(q.id);

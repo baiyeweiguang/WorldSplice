@@ -1,8 +1,10 @@
 import "./style.css";
 import "./gbuffer-view.css";
-import { depthPreviewShade, PLANES } from "../gbuffer.ts";
-import {channelComponents,type Channel} from "../capture-channels.ts";
+import { depthPreviewShade } from "../gbuffer.ts";
+import {channelComponents,isPixelChannel,usesEntityRegistry,type Channel} from "../capture-channels.ts";
 import { decodeLiveFrame, LIVE_SIZE } from "../live-gbuffer.ts";
+import { readProxyChannels, type CaptureEntity } from "../proxy-channels.ts";
+import { drawProxyPreview } from "./proxy-preview.ts";
 import { WORLD_API, worldSocketUrl } from "./protocol.ts";
 
 const form = document.querySelector<HTMLFormElement>("#gbuffer-subscribe")!;
@@ -22,31 +24,37 @@ const titles = {
   roughness: "粗糙度 / Roughness",
 };
 let { width, height } = LIVE_SIZE;
-let planeBytes = width * height * 3;
-function createPlane(plane:Channel,offset:number,components:number) {
+function createCanvas(title: string, channel: string, legendText?: string) {
   const figure = document.createElement("figure");
   const caption = document.createElement("figcaption");
-  caption.textContent = titles[plane];
-  if (plane === "depth") {
+  caption.textContent = title;
+  if (legendText) {
     const legend = document.createElement("small");
-    legend.textContent = "近亮 · 远暗";
+    legend.textContent = legendText;
     caption.append(legend);
   }
   const canvas = document.createElement("canvas");
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", titles[plane]);
+  canvas.setAttribute("aria-label", title);
+  canvas.dataset.channel = channel;
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext("2d", { alpha: false })!;
   figure.append(caption, canvas);
   grid.append(figure);
-  return {context,image:context.createImageData(width,height),offset,components,name:plane};
+  return context;
 }
-let planes=PLANES.map((name,i)=>createPlane(name,i*planeBytes,3));
+function createPlane(name:Channel,offset:number) {
+  const context = createCanvas(titles[name], name, name === "depth" ? "近亮 · 远暗" : undefined);
+  return {context,image:context.createImageData(width,height),offset,components:channelComponents[name],name};
+}
+let planes: ReturnType<typeof createPlane>[] = [];
+let proxyPreview: CanvasRenderingContext2D | undefined;
 let layoutKey="";
 
 let socket: WebSocket | undefined;
-let pending: unknown;
+let pending: ReturnType<typeof decodeLiveFrame> | undefined;
+let registry: { streamId: string; revision: number; entities: Map<number, CaptureEntity> } | undefined;
 let redraw: number | undefined;
 let stale: number | undefined;
 
@@ -58,6 +66,7 @@ function showStatus(message: string, live = false) {
 
 function clearFrame() {
   for (const { context } of planes) context.clearRect(0, 0, width, height);
+  proxyPreview?.clearRect(0, 0, width, height);
   frameInfo.hidden = true;
 }
 
@@ -65,16 +74,17 @@ function drawLatest() {
   redraw = undefined;
   const packet = pending;
   pending = undefined;
+  if (!packet) return;
   clearTimeout(stale);
   try {
-    if (!(packet instanceof ArrayBuffer)) throw new Error("Expected a binary G-Buffer packet");
-    const { header, pixels } = decodeLiveFrame(new Uint8Array(packet));
-    const layout=header.channels??PLANES.map((name,i)=>({name,offset:i*header.width*header.height*3}));
-    const nextKey=header.format+layout.map(c=>c.name).join(",");
+    const { header, pixels } = packet;
+    const layout=header.channels;
+    const nextKey=layout.map(c=>c.name).join(",");
     if(width!==header.width || height!==header.height || nextKey!==layoutKey){
-      width=header.width;height=header.height;planeBytes=width*height*3;
+      width=header.width;height=header.height;
       layoutKey=nextKey;grid.replaceChildren();
-      planes=layout.map(c=>createPlane(c.name,c.offset,header.channels?channelComponents[c.name]:3));
+      planes=layout.flatMap(({name,offset})=>isPixelChannel(name)?[createPlane(name,offset)]:[]);
+      proxyPreview = layout.some(c => !isPixelChannel(c.name)) ? createCanvas("实体框与骨架", "proxy") : undefined;
     }
     for (const { context, image, offset, name, components } of planes) {
       const rgba = image.data;
@@ -100,7 +110,13 @@ function drawLatest() {
       }
       context.putImageData(image, 0, 0);
     }
-    frameInfo.textContent = `Frame ${header.frame} · Tick ${header.tick} · 修订 ${header.worldRevision} · ${header.width} × ${header.height}`;
+    let poseInfo = "";
+    if (proxyPreview && registry) {
+      const { boxes, skeletons } = readProxyChannels(layout, pixels, registry.entities);
+      drawProxyPreview(proxyPreview, header, boxes, skeletons, registry.entities);
+      poseInfo = ` · ${boxes.length} 个框 · ${skeletons.length} 组骨架`;
+    }
+    frameInfo.textContent = `Frame ${header.frame} · Tick ${header.tick} · 修订 ${header.worldRevision} · ${header.width} × ${header.height}${poseInfo}`;
     frameInfo.hidden = false;
     showStatus("接收中", true);
     stale = window.setTimeout(() => showStatus("等待新帧 · 保留上一帧"), 2000);
@@ -116,6 +132,7 @@ function disconnect(message: string) {
   if (redraw !== undefined) cancelAnimationFrame(redraw);
   redraw = undefined;
   pending = undefined;
+  registry = undefined;
   clearTimeout(stale);
   worlds.disabled = !worlds.value;
   toggle.textContent = "连接";
@@ -141,9 +158,24 @@ form.addEventListener("submit", event => {
   };
   peer.onmessage = event => {
     if (socket !== peer) return;
-    // Baseline and latest frames can arrive together. Paint only the newest packet per refresh.
-    pending = event.data;
-    redraw ??= requestAnimationFrame(drawLatest);
+    try {
+      if (!(event.data instanceof ArrayBuffer)) throw Error("Expected a binary G-Buffer frame");
+      const sample = decodeLiveFrame(new Uint8Array(event.data));
+      const { header } = sample;
+      if (header.registry) registry = {
+        streamId: header.streamId, revision: header.registryRevision,
+        entities: new Map(header.registry.map(entry => [entry.index, entry])),
+      };
+      if (usesEntityRegistry(header.channels.map(({ name }) => name)) &&
+        (registry?.streamId !== header.streamId || registry.revision !== header.registryRevision))
+        throw Error("Missing entity registry for this frame");
+      // Read dictionary changes before dropping intermediate frames for painting.
+      pending = sample;
+      redraw ??= requestAnimationFrame(drawLatest);
+    } catch {
+      pending = undefined;
+      showStatus("收到无效的 G-Buffer 帧");
+    }
   };
   peer.onclose = () => {
     if (socket === peer) disconnect("连接已关闭 · 可重新连接");

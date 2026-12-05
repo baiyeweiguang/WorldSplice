@@ -1,21 +1,22 @@
 import {encodeLiveFrame,type LiveFrameHeader} from "../live-gbuffer.ts";
 import type {WorldState} from "../world/state.ts";
-
 import {previewCapture,type CaptureConfig} from "../renderer/render-profile.ts";
-import {frameBytes} from "../gbuffer.ts";
-import {channelComponents,type Channel} from "../capture-channels.ts";
+import {PLANES} from "../gbuffer.ts";
+import type {LiveChannel} from "../capture-channels.ts";
+import type {EntityRegistrySnapshot} from "../proxy-channels.ts";
 /** Owns the local transport, its sequence numbers and the baseline required by new consumers. */
 export class FrameStream {
-  channels?:Channel[];
+  channels:readonly LiveChannel[] = PLANES;
   readonly capture:CaptureConfig;
   constructor(capture=previewCapture){this.capture=capture;}
   private socket?:WebSocket;
-  private baselineRevision=-1;
+  private baselineSent=false;
+  private registryRevision=-1;
+  private lastPacketBytes=1;
   private index=0;
   id=crypto.randomUUID();
   get writable(){
-    const budget=this.channels?this.channels.reduce((sum,c)=>sum+channelComponents[c],0)*this.capture.width*this.capture.height:frameBytes(this.capture);
-    return this.socket?.readyState===WebSocket.OPEN && this.socket.bufferedAmount<budget;
+    return this.socket?.readyState===WebSocket.OPEN && this.socket.bufferedAmount<this.lastPacketBytes;
   }
   connect(url?:string){
     if(!url && !this.socket)return false;
@@ -26,13 +27,24 @@ export class FrameStream {
     return true;
   }
   rotate(){
-    this.id=crypto.randomUUID();this.index=0;this.baselineRevision=-1;
+    this.id=crypto.randomUUID();
+    this.index=0;
+    this.baselineSent=false;
+    this.registryRevision=-1;
+    this.lastPacketBytes=1;
   }
   nextIndex(){return this.index++;}
-  publish(frame:LiveFrameHeader,pixels:Uint8Array,baseline:WorldState):boolean {
+  publish(frame:LiveFrameHeader,payload:Uint8Array,baseline:WorldState,registry?:EntityRegistrySnapshot):boolean {
     if(frame.streamId!==this.id || !this.writable)return false;
-    const packet=this.baselineRevision===baseline.revision ? {...frame,semanticGroups:undefined} : {...frame,baseline};
-    this.socket!.send(encodeLiveFrame(packet,pixels));
-    this.baselineRevision=baseline.revision;return true;
+    const packet=encodeLiveFrame({
+      ...frame,
+      baseline:this.baselineSent ? undefined : baseline,
+      registry:registry && this.registryRevision!==registry.revision ? registry.entities : undefined,
+    },payload);
+    this.socket!.send(packet);
+    this.lastPacketBytes=packet.byteLength;
+    this.baselineSent=true;
+    this.registryRevision=frame.registryRevision;
+    return true;
   }
 }

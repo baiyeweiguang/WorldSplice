@@ -13,9 +13,9 @@ export default {
     const ball=new Mesh(new SphereGeometry(radius,32,24),new MeshBasicMaterial({color:0xff8000}));
     const floor=new Mesh(new BoxGeometry(20,0.2,20),new MeshBasicMaterial({color:0x777777}));
     floor.position.y=-0.1;
-    ball.userData.semanticGroup="ball";
-    floor.userData.semanticGroup="floor";
     api.scene.add(ball,floor);
+    api.registerEntity({id:"ball",root:ball,semanticClass:"prop",bbox:{center:[0,0,0],halfSize:[radius,radius,radius]}});
+    api.registerEntity({id:"floor",root:floor,semanticClass:"terrain"});
     api.surface(ball,{albedo:[1,0.5,0],metallic:0.13,roughness:0.31});
     api.camera.position.set(0,2,8);api.camera.lookAt(0,2,0);
     api.camera.near=0.1;api.camera.far=25;api.camera.updateProjectionMatrix();
