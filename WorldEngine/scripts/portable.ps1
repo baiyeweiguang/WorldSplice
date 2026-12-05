@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# npm can inherit a PSModulePath for PowerShell 7 when launching Windows PowerShell.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 $engine = Split-Path $PSScriptRoot
 $release = Join-Path (Split-Path $engine) 'release'
 $app = Join-Path $release 'win-unpacked'
