@@ -153,3 +153,9 @@ button:disabled { opacity: .48; cursor: default; }
 .game-bar.screen { bottom:1rem; right:1rem; width:9rem; }
 .game-bar.entity { transform:translate(-50%,-100%); min-width:4rem; }
 .game-bar progress { width:100%; height:.45rem; accent-color:#63d78d; }
+
+.reference-attachment:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem; margin-top:.45rem; font-size:.83rem; }
+.reference-attachment button,.reference-attachment select { font:inherit; padding:.32rem .56rem; border:1px solid #bccbc3; border-radius:7px; color:#254e44; background:#f3f8f5; }
+.reference-card:not([hidden]) { display:flex; flex:1 1 100%; min-width:0; align-items:center; gap:.6rem; padding:.35rem; background:#f3f8f5; border-radius:8px; }
+.reference-name { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.reference-card img,.reference-card video { display:block; width:54px; height:40px; object-fit:cover; border-radius:4px; }

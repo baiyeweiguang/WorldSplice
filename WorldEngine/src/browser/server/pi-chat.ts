@@ -64,8 +64,8 @@ function messageText(message: Pick<RpcMessage, "content">): string {
     : message.content?.filter(({ type }) => type === "text").map(({ text }) => text).join("\n") ?? "";
 }
 
-function userText(text: string): string {
-  return text.replace(/\n\n\[WorldSplice observation\] \{[^\n]*\}$/, "");
+export function userText(text: string): string {
+  return text.replace(/\n\n\[WorldSplice observation\] \{[^\n]*\}$/, "").replace(/\n\n\[WorldSplice reference\] \{[^\n]*\}$/, "");
 }
 
 /** 将 Pi 会话恢复为网页消息和工具记录，用户可见文本去掉附带的视口观察数据。 */

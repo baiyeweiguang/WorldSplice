@@ -28,6 +28,14 @@ npm.cmd --prefix WorldEngine run dev
 
 新世界的入口是 `worlds/falling-ball/game/client.ts`。这个模板定义了球、地面和重力更新逻辑。要通过网页里的 Agent 编辑该世界，先在管理员 PowerShell 中从仓库根目录运行 `.\WorldEngine\native\setup-world.ps1 -World falling-ball`，再打开网页聊天；首次登录可输入 `/login`。
 
+## 用图片或视频创建和修改世界
+
+在启动预览前，连接支持素材上传的 MAVE Observations 服务。远端部署可通过 SSH 转发到本机。默认 MCP 地址为 `http://127.0.0.1:8100/mcp`，其他地址可通过 `WORLDSPLICE_OBSERVATIONS_MCP` 配置。Pi 需要能读取图片的模型。要复用已有 Pi 配置，可在启动预览的 PowerShell 中将 `PI_CODING_AGENT_DIR` 设为该配置目录的绝对路径。服务端适配和观测工具见 [reference-to-world](WorldAgent/skills/reference-to-world/SKILL.md)。
+
+- 点「创建世界」并选择一张参考图或一段视频。可补充要还原的物体和交互。提交后，界面显示上传、推理和校验进度，观测就绪后进入新世界对话。
+- 在已有世界的聊天框选择资料并描述修改目标。「按描述增改」用于添加或调整指定物体。「整体重建」让 Agent 按参考资料重新搭建场景。发布后可通过世界修订历史恢复之前的版本。
+- 每次接受一个文件，最大 2 GiB。支持 PNG、JPEG、WebP 和 MP4、MOV、MKV、AVI、WebM。提交会把文件发送到配置的观测服务，校验后的观测包保存在世界的 `output/observations/`。处理阶段可以取消并重新提交。图片使用单视角，视频默认提取最多 16 个关键帧。
+
 ## 导出两帧 G-Buffer
 
 另开一个 PowerShell，在仓库根目录运行下面的命令。引擎以固定的 60 Hz 推进模拟，从同一视角采集基色、深度、金属度、法线和粗糙度。`--images` 还会为每个采样时刻保存场景 RGB 和白模 PNG，方便对照查看。

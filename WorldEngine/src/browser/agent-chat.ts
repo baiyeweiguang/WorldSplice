@@ -1,3 +1,4 @@
+import { referenceAttachment, type Attachment } from "./reference-attachment.ts";
 import { MAX_CHAT_LENGTH, WORLD_API, type ChatEntry, type ChatEvent, type ChatMessage, type ChatQuestion, type ChatStatus, type ChatTool } from "./protocol.ts";
 import type { createAgentTerminal } from "./agent-terminal.ts";
 import type { Preview } from "./preview.ts";
@@ -85,6 +86,11 @@ export function startWorkspace(preview?: Preview): void {
   let polling: ReturnType<typeof setTimeout> | undefined;
   let chatLoad = 0;
 
+  let preparing = false;
+  const createRef = referenceAttachment(document.querySelector("#create-reference")!, false, controls);
+  const chatRoot = document.querySelector<HTMLElement>("#chat-reference")!;
+  const chatRef = referenceAttachment(chatRoot, true, controls);
+
   panel.hidden = false;
   input.maxLength = MAX_CHAT_LENGTH;
   answer.maxLength = MAX_CHAT_LENGTH;
@@ -99,7 +105,12 @@ export function startWorkspace(preview?: Preview): void {
 
   function controls(): void {
     const running = busy();
-    const blocked = creating || !selected || switching;
+    const blocked = preparing || creating || !selected || switching;
+    chatRoot.hidden = Boolean(question);
+    createRef.lock(creating);
+    description.required = !createRef.file;
+    chatRef.lock(blocked || running || submittingSteering);
+    input.readOnly = preparing;
     send.disabled = question ? !selected || answering || stopping || !questionAnswer()
       : blocked || stopping || submittingSteering || (sending && !streamStarted) || !input.value.trim();
     choices.disabled = answering || stopping;
@@ -108,10 +119,10 @@ export function startWorkspace(preview?: Preview): void {
     stop.hidden = !running;
     stop.disabled = stopping;
     toggle.disabled = blocked || running || submittingSteering;
-    createButton.disabled = creating || running || switching || submittingSteering;
+    createButton.disabled = preparing || creating || running || switching || submittingSteering;
     remove.disabled = !selected || createButton.disabled;
     settings.disabled = !library || createButton.disabled;
-    worlds.disabled = !selected || creating || sending || switching || submittingSteering || stopping;
+    worlds.disabled = preparing || !selected || creating || sending || switching || submittingSteering || stopping;
     login.hidden = mode !== "chat" || state?.status !== "no-model";
     login.disabled = blocked || running;
     toggle.textContent = mode === "chat" ? "Pi 终端" : "返回聊天";
@@ -298,6 +309,7 @@ export function startWorkspace(preview?: Preview): void {
     terminal?.detach();
     state = undefined;
     showMode("chat");
+    if (selected !== id) chatRef.clear();
     selected = id;
     feedback.textContent = "";
     renderMessages([]);
@@ -323,11 +335,13 @@ export function startWorkspace(preview?: Preview): void {
     if (creating || !descriptionText.trim()) return;
     creating = true;
     description.disabled = cancel.disabled = submit.disabled = true;
-    createStatus.textContent = "正在配置工作区并生成世界说明，完成后将打开聊天。";
+    createStatus.textContent = "";
     controls();
     try {
+      const reference = await createRef.prepare(api);
+      createStatus.textContent = "正在配置工作区并生成世界说明，完成后将打开聊天。";
       const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description: descriptionText.trim() }) });
+        body: JSON.stringify({ description: descriptionText.trim(), reference: reference?.job }) });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "创建世界失败。");
       worlds.add(new Option(result.id, result.id));
@@ -335,6 +349,7 @@ export function startWorkspace(preview?: Preview): void {
       worldPicker.hidden = false;
       dialog.close();
       description.value = "";
+      createRef.clear();
       if (document.body.classList.contains("drawer-closed")) document.querySelector<HTMLButtonElement>("#drawer-toggle")!.click();
       selectWorld(result.id);
     } catch (error) {
@@ -347,13 +362,17 @@ export function startWorkspace(preview?: Preview): void {
   }
   createForm.addEventListener("submit", event => {
     event.preventDefault();
-    if (!description.value.trim()) { description.focus(); return; }
-    void create(description.value);
+    if (!description.value.trim() && !createRef.file) { description.focus(); return; }
+    void create(description.value.trim() || "根据参考资料还原可编辑、可漫游的场景。");
   });
-  function postMessage(id: string, action: "reply" | "opening" | "steer", message: string): Promise<Response> {
+  function postMessage(id: string, action: "reply" | "opening" | "steer", message: string, reference?: Attachment, observation = preview?.observation()): Promise<Response> {
     return fetch(`${api}/${id}/chat/${action}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, observation: preview?.observation() }),
+      body: JSON.stringify({
+        message: action === "opening" ? "开始创建世界" : message,
+        reference: reference && { job: reference.job, scope: reference.scope },
+        observation,
+      }),
     });
   }
 
@@ -362,7 +381,11 @@ export function startWorkspace(preview?: Preview): void {
   }
 
   async function sendMessage(message: string, opening = false) {
-    if (message.startsWith("/") && !message.includes("\n")) {
+    if (!opening && message.startsWith("/") && !message.includes("\n")) {
+      if (chatRef.file) {
+        feedback.textContent = "请描述参考资料的用途，或先移除资料再运行命令。";
+        return;
+      }
       input.value = "";
       feedback.textContent = "";
       void switchMode(message);
@@ -379,6 +402,25 @@ export function startWorkspace(preview?: Preview): void {
       return;
     }
     const id = selected;
+    const observation = preview?.observation();
+    let reference: Attachment | undefined;
+    if (!opening && chatRef.file) {
+      preparing = true;
+      feedback.textContent = "";
+      clearTimeout(polling);
+      chatLoad++;
+      controls();
+      try {
+        reference = await chatRef.prepare(api + "/" + id);
+        if (id !== selected) return;
+      } catch (error) {
+        feedback.textContent = error instanceof Error ? error.message : "参考资料处理失败。";
+        return;
+      } finally {
+        preparing = false;
+        controls();
+      }
+    }
     sending = true;
     const finished = Promise.withResolvers<void>();
     streamDone = finished.promise;
@@ -391,7 +433,7 @@ export function startWorkspace(preview?: Preview): void {
     // 用工具调用 ID 将开始和结束事件更新到同一条记录。
     const tools = new Map<string, ReturnType<typeof appendTool>>();
     try {
-      const response = await postMessage(id, opening ? "opening" : "reply", message);
+      const response = await postMessage(id, opening ? "opening" : "reply", message, reference, observation);
       if (!response.ok || !response.body) {
         const { error } = await response.json() as { error?: string };
         throw new Error(error || "暂时无法发送消息。");
@@ -404,7 +446,8 @@ export function startWorkspace(preview?: Preview): void {
         const follow = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
         if (!accepted && record.type !== "error") {
           accepted = true;
-          append({ role: "user", text: message });
+          if (reference) chatRef.clear();
+          append({ role: "user", text: reference ? message + "\n\n" + reference.label : message });
           if (input.value.trim() === message) input.value = "";
         }
         if (!started && record.type !== "error" && record.type !== "done") {

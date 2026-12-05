@@ -133,6 +133,11 @@ export function referenceJobs(project: string) {
       if (job) cancel(job);
       return job?.status;
     },
+    forget(ws: string) {
+      for (const [address, job] of jobs) {
+        if (address === key(ws, job.status.job) && !job.work) jobs.delete(address);
+      }
+    },
     active(ws: string) {
       return [...jobs].some(([k, j]) => k === key(ws, j.status.job) && Boolean(j.work));
     },

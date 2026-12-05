@@ -84,6 +84,7 @@
               <div class="composer">
                 <textarea id="agent-input" rows="3" aria-label="给 World Agent 发消息" placeholder="描述你想改变的世界…" required></textarea>
                 <textarea id="agent-answer" rows="3" aria-label="回答 Agent 的问题" aria-describedby="agent-question-text" placeholder="输入回答，可补充自己的要求" hidden disabled required></textarea>
+                <div id="chat-reference"></div>
                 <div class="composer-actions">
                   <button id="agent-stop" type="button" hidden>停止</button>
                   <button id="agent-send" type="submit" disabled>发送</button>
@@ -110,6 +111,7 @@
         <h2 id="create-title">创建新世界</h2>
         <label for="world-description">世界描述</label>
         <textarea id="world-description" rows="5" required autofocus placeholder="例如：一座山间驿站，玩家沿溪流寻找三座废弃的水车。"></textarea>
+        <div id="create-reference"></div>
         <p id="create-status" role="status"></p>
         <div class="reset-approval-actions">
           <button id="create-cancel" type="button">取消</button>

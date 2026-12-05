@@ -22,12 +22,13 @@ import { MAX_CHAT_LENGTH, WORLD_API, WORLD_CONTEXT, type ChatObservation, type C
 import { createGBufferRelay } from "./gbuffer-relay.ts";
 import { livePacketLimit } from "../../live-gbuffer.ts";
 import { serveGameRuntime } from "./game-runtime.ts";
-import { createPiChat } from "./pi-chat.ts";
+import { createPiChat, userText } from "./pi-chat.ts";
 import { createPiTerminal } from "./pi-terminal.ts";
+import { referencePrompt } from "./reference-request.ts";
 import { referenceJobs } from "./reference-jobs.ts";
 import { createWorld } from "./create-workspace.ts";
 import { watchWorld } from "./watch-world.ts";
-const creationInput = z.strictObject({description:z.string().trim().min(1).max(16000)});
+const creationInput = z.strictObject({reference:z.uuid().optional(),description:z.string().trim().min(1).max(16000)});
 
 const loopbackAddresses = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const worldIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -40,7 +41,7 @@ const observation = z.object({
   round: z.object(roundState.shape), playing: z.boolean(),
   camera: vec3, forward: vec3, player: vec3.optional(), selectedId: z.string().max(64).optional(),
 }) satisfies z.ZodType<ChatObservation>;
-const chatInput = z.object({ message: z.string().trim().min(1).max(MAX_CHAT_LENGTH), observation: z.unknown().optional() });
+const chatInput = z.object({ reference:z.strictObject({job:z.uuid(),scope:z.enum(["edit","rebuild"])}).optional(), message: z.string().trim().min(1).max(MAX_CHAT_LENGTH), observation: z.unknown().optional() });
 const answerInput = z.object({ id: z.uuid(), answer: z.string().trim().min(1).max(MAX_CHAT_LENGTH) });
 // 同一工作区在 RPC 聊天和原生终端之间切换，切换过程由 switching 标记。
 type WorldAgent = {
@@ -98,6 +99,14 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld): Plugin {
   const project = dirname(root);
   const references = referenceJobs(project);
+  const drafts = join(project, "harness-data", "reference-staging");
+  function prepared(workspace: string, job: string) {
+    const status = references.get(workspace, job);
+    if (status?.phase !== "complete" || !status.result || !existsSync(join(status.result.dir, "manifest.json"))) {
+      throw new RequestError(409, "参考资料尚未就绪或已过期，请重新上传。");
+    }
+    return status.result;
+  }
   let worlds = worldsRoot(project);
   let managing = false;
   let mutations = 0;
@@ -209,6 +218,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
         if (relative(await realpath(worlds), actual) !== id) throw new RequestError(409, "世界路径已变化。");
         const records = worldRecords(project, workspace);
         await disconnect(workspace);
+        references.forget(workspace);
         await rm(actual, {recursive:true, maxRetries:3});
         await rm(records, {recursive:true, force:true, maxRetries:3});
       } else {
@@ -233,10 +243,10 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const route = (request.url ?? "").split("?")[0];
     if (managing) throw new RequestError(409, "正在更新世界目录。");
-    const ref = /^\/([a-z0-9_-]+)\/references\/([a-f0-9-]{36})$/.exec(route);
+    const ref = /^(?:\/([a-z0-9_-]+))?\/references\/([a-f0-9-]{36})$/.exec(route);
     if (ref) {
       if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "本地会话访问受限");
-      const workspace = await findWorkspace(ref[1]);
+      const workspace = ref[1] ? await findWorkspace(ref[1]) : drafts;
       const id = ref[2];
       if (!workspace || !z.uuid().safeParse(id).success) throw new RequestError(404, "未知工作区或任务");
       if (request.method === "PUT") {
@@ -245,6 +255,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
         const frames = z.coerce.number().int().min(1).max(128).safeParse(params.get("frames") ?? 16);
         const res = z.coerce.number().int().min(224).max(1024).safeParse(params.get("res") ?? 504);
         if (!frames.success || !res.success) throw new RequestError(400, "无效的观测参数");
+        if (!ref[1]) await mkdir(join(drafts, "output"), { recursive: true });
         const status = await references.start(workspace, id, request, frames.data, res.data);
         json(response, status.phase === "failed" ? 400 : 202, status);
         return;
@@ -308,13 +319,15 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       }
       const input = creationInput.safeParse(await readBody(request));
       if (!input.success) throw new RequestError(400, "请填写有效的世界描述。");
+      if (nativeCreate && input.data.reference) throw new RequestError(400,"请在网页中创建参考世界。");
+      const reference = input.data.reference ? prepared(drafts, input.data.reference) : undefined;
       if (creating) throw new RequestError(409, "正在创建另一个世界，请稍后重试。");
       creating = true;
       const controller = new AbortController();
       const disconnect = () => controller.abort();
       response.once("close", disconnect);
       try {
-        const result = await initialize(project, input.data, controller.signal, worlds, nativeCreate ? "terminal" : "chat");
+        const result = await initialize(project, { description: input.data.description, ...(reference && { reference }) }, controller.signal, worlds, nativeCreate ? "terminal" : "chat");
         if (!response.destroyed) json(response, 201, result);
       }
       catch (error) {
@@ -415,7 +428,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       } else {
         agent.chat ??= createPiChat(project, workspace, connection(workspace));
         const status = await agent.chat.status();
-        json(response, 200, {...status, openingPrompt: pendingPrompt()});
+        json(response, 200, {...status, openingPrompt: userText(pendingPrompt() ?? "") || undefined});
       }
       return;
     }
@@ -451,7 +464,10 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     const pending = action === "opening" ? pendingPrompt() : undefined;
     if (action === "opening" && !pending) throw new RequestError(409, "初始化消息已发送。");
     const view = observation.safeParse(input.data.observation).data;
-    const message = pending ?? (view ? input.data.message + "\n\n[WorldSplice observation] " + JSON.stringify(view) : input.data.message);
+    const attachment = input.data.reference;
+    if (attachment && (action !== "reply" || !allowRequest(request, true))) throw new RequestError(400,"请在新消息中发送参考资料。");
+    const context = attachment ? referencePrompt(prepared(workspace, attachment.job), attachment.scope) : "";
+    const message = pending ?? (input.data.message + context + (view ? "\n\n[WorldSplice observation] " + JSON.stringify(view) : ""));
     if (response.destroyed) return;
     if (agent.switching || agent.terminal) throw new RequestError(409, "请先切回聊天。");
     if (action === "steer") {

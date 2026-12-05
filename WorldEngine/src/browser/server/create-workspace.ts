@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, rmdir } from "node:fs/promises";
+import { referencePrompt, type PreparedReference } from "./reference-request.ts";
+import { cp, mkdir, readFile, rm, rmdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { initializeWorldSession, prepareWorldForChat } from "../../../../WorldAgent/pi/packages/coding-agent/dist/index.js";
@@ -9,7 +10,7 @@ import { recordsRoot } from "../../world-library.ts";
 import { piSdkUrl } from "./pi-sdk.ts";
 
 /** Allocate the directory before Pi starts. The command itself only sees its cwd. */
-export async function createWorld(project:string, input:{description:string}, signal:AbortSignal, parent: string, opening: "chat" | "terminal") {
+export async function createWorld(project:string, input:{description:string;reference?:PreparedReference}, signal:AbortSignal, parent: string, opening: "chat" | "terminal") {
   const records=recordsRoot(project,parent);
   await mkdir(parent,{recursive:true});
   await mkdir(records,{recursive:true});
@@ -41,7 +42,14 @@ export async function createWorld(project:string, input:{description:string}, si
       ? await sdk.prepareWorldForChat(cwd, input.description, sessions, signal)
       : await sdk.initializeWorldSession(cwd, input.description, join(project, "harness-data/bin/WorkspaceRunner.exe"),
         sessions, await readFile(join(info, "runtime.txt"), "utf8"), AbortSignal.any([signal, AbortSignal.timeout(1080000)]));
-    if (result.openingPrompt) await writeJson(join(info, "opening.json"), {prompt: result.openingPrompt});
+    let prompt = result.openingPrompt;
+    if (input.reference) {
+      const destination = join(cwd, "output", "observations", input.reference.id);
+      await cp(input.reference.dir, destination, { recursive: true, errorOnExist: true, force: false });
+      prompt = input.description + referencePrompt(input.reference, "create");
+    }
+    signal.throwIfAborted();
+    if (prompt) await writeJson(join(info, "opening.json"), {prompt});
     return {id: result.id, summary: result.summary};
   } catch(error) {
     // Only the browser owns this newly allocated directory. Never apply this rollback to a terminal cwd.
