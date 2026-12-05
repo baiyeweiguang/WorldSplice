@@ -122,6 +122,7 @@ export async function readObservation(dir) {
         labels[semantic[start + i]] !== "person",
     );
     const result = {
+      confidence,
       depth,
       valid,
       labels,
@@ -149,7 +150,11 @@ if (import.meta.main) {
     values,
   } = parseArgs({
     allowPositionals: true,
-    options: { views: { type: "string" }, module: { type: "string", multiple: true } },
+    options: {
+      navigation: { type: "boolean" },
+      views: { type: "string" },
+      module: { type: "string", multiple: true },
+    },
   });
   if (!output) throw Error("Usage: node observation.mjs <package-dir> <cameras-output.json>");
   const { size, views } = await readObservation(path);
@@ -158,7 +163,12 @@ if (import.meta.main) {
     throw Error("Invalid views");
   await writeFile(
     output,
-    JSON.stringify({ size, views: ids ? ids.map((i) => views[i]) : views, modules: values.module }),
+    JSON.stringify({
+      size,
+      views: ids ? ids.map((i) => views[i]) : views,
+      navigation: values.navigation,
+      modules: values.module,
+    }),
     { flag: "wx" },
   );
 }

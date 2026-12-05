@@ -10,6 +10,7 @@ import { withWorldPage } from "./world-page.ts";
 
 const viewsSchema = z
   .object({
+    navigation: z.boolean().optional(),
     size: dimensionsSchema,
     views: z.array(z.object({ frame: z.int().nonnegative(), calibration: calibratedCameraSchema })).min(1),
   })
@@ -22,14 +23,14 @@ export async function captureViews(
   modules: string[] = [],
   browser = "msedge",
 ) {
-  const { size, views } = viewsSchema.parse(request);
+  const { size, views, navigation: checkNavigation } = viewsSchema.parse(request);
   const input = await worldInput(world);
   const base = await readWorldInput(input);
   if (modules.length && input.kind !== "workspace") throw Error("Draft compilation requires a workspace");
   const state = modules.length ? await buildWorldModules(input.path, base, modules) : base;
   await mkdir(dirname(output), { recursive: true });
   await using pending = await mkdtempDisposable(join(dirname(output), ".capture-"));
-  const frames = await withWorldPage(state.worldId, input.path, browser, async (page) => {
+  const { frames, navigation } = await withWorldPage(state.worldId, input.path, browser, async (page) => {
     const tick = await page.evaluate(
       async ({ json, size }) => (await window.worldCapture!.initialize(JSON.parse(json), size)).tick,
       { json: JSON.stringify(state), size },
@@ -54,7 +55,30 @@ export async function captureViews(
         semanticGroups: result.semanticGroups,
       });
     }
-    return frames;
+    const navigation = checkNavigation
+      ? await page.evaluate(async (json) => {
+          const path = "/world-session.ts";
+          const { WorldSession }: typeof import("../browser/world-session.ts") = await import(path);
+          const session = await WorldSession.load(document.body, JSON.parse(json), true);
+          const pose = async () =>
+            (await session.captureOffline({ width: 320, height: 240 }, false, ["rgb"])).camera;
+          const start = await pose();
+          session.input({ type: "key", code: "KeyW", pressed: true }, true);
+          session.input({ type: "held", keys: ["KeyW"], buttons: [] }, true);
+          await session.advance(20);
+          const walked = await pose();
+          session.input({ type: "clear" }, true);
+          session.input({ type: "look", dx: 70, dy: 15 }, true);
+          await session.advance(2);
+          const turned = await pose();
+          const dir = (c: typeof start) => c.target.map((v, i) => v - c.position[i]);
+          const diff = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
+          const displacement = diff(start.position, walked.position);
+          const directionChange = diff(dir(walked), dir(turned));
+          return { displacement, directionChange, passed: displacement > 1e-4 && directionChange > 1e-4 };
+        }, JSON.stringify(state))
+      : undefined;
+    return { frames, navigation };
   });
   const index = {
     size,
@@ -65,7 +89,9 @@ export async function captureViews(
     entry: state.release?.entry,
     tick: state.tick,
     frames,
+    navigation,
   };
+  await writeFile(join(pending.path, "snapshot.json"), JSON.stringify(state), { flag: "wx" });
   await writeFile(join(pending.path, "capture.json"), JSON.stringify(index, null, 2), { flag: "wx" });
   await rename(pending.path, output);
   return index;

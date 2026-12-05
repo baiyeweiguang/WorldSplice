@@ -1,4 +1,4 @@
-import { mkdir, mkdtempDisposable, readFile, rename, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtempDisposable, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { depthFeedback } from "./depth-feedback.mjs";
@@ -181,6 +181,7 @@ export async function compare(
     candidate: index.candidate,
     entry: index.entry,
     tick: index.tick,
+    navigation: index.navigation,
     tolerance,
     roi,
     frames: [],
@@ -212,7 +213,16 @@ export async function compare(
       await writeRgb(join(pending.path, capture.frame + "-" + name + ".png"), observation.size, data);
     }
   }
-  if (scores) report.feedback = scores.finish();
+  if (scores) {
+    report.feedback = scores.finish();
+    // Preserve the executable draft for later evaluation of the exact same geometry.
+    try {
+      await copyFile(join(dir, "snapshot.json"), join(pending.path, "snapshot.json"));
+      report.snapshot = "snapshot.json";
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
   await writeFile(join(pending.path, "report.json"), JSON.stringify(report, null, 2), { flag: "wx" });
   await rename(pending.path, output);
   return report;

@@ -190,6 +190,7 @@ export class RuntimeBridge {
       return {
         directory: "output/" + directory,
         revision: index.revision,
+        navigation: index.navigation,
         candidate: index.candidate,
         entry: index.entry,
         frames: index.frames.map(f => f.frame),

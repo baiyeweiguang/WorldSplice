@@ -7,6 +7,7 @@ import { compare } from "./compare.mjs";
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    navigation: { type: "boolean" },
     capture: { type: "string" },
     world: { type: "string" },
     module: { type: "string", multiple: true },
@@ -19,7 +20,7 @@ const { values, positionals } = parseArgs({
 if (
   positionals.length !== 2 ||
   Boolean(values.capture) === Boolean(values.world) ||
-  (values.module && !values.world)
+  ((values.module || values.navigation) && !values.world)
 )
   throw Error(
     "node score.mjs <bundle> <fresh-out> (--world <workspace> [--module game/client.ts] | --capture <dir>) [--views 0,5] [--tolerance 0.05] [--entity id] [--roi x0,y0,x1,y1]",
@@ -39,12 +40,16 @@ if (values.world) {
   const { captureViews } = await import("../../../../WorldEngine/src/cli/capture-views.ts");
   await captureViews(
     resolve(values.world),
-    { size: obs.size, views: selected ? selected.map((i) => obs.views[i]) : obs.views },
+    {
+      navigation: values.navigation,
+      size: obs.size,
+      views: selected ? selected.map((i) => obs.views[i]) : obs.views,
+    },
     dir,
     values.module,
   );
 }
-const { feedback, revision, entry } = await compare(obs, dir, out, {
+const { feedback, revision, entry, navigation } = await compare(obs, dir, out, {
   feedback: true,
   roi: values.roi?.split(",").map(Number),
   selected,
@@ -59,6 +64,7 @@ console.log(
   JSON.stringify({
     report: join(out, "report.json"),
     revision,
+    navigation,
     entry,
     global: feedback.global,
     unassigned: feedback.unassigned,
