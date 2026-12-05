@@ -7,6 +7,7 @@ if ((Get-Content -LiteralPath "$Zip.sha256") -ne ((Get-FileHash -LiteralPath $Zi
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
 try {
+  if (!$archive.GetEntry("WorldSplice.exe")) { throw "Missing root executable" }
   foreach ($entry in $archive.Entries) {
     $path = $entry.FullName.Replace('\','/') -replace '^\./',''
     if ($path -match '(^/|:|(^|/)\.\.(/|$))' -or $path -match '(^|/)(\.git|\.pi|\.codex|\.claude|\.scratch|harness-data|recent-worlds.json|auth.json|\.env)(/|$)' -or $path -match '^resources/runtime/worlds/' -or ($path -match '(^|/)\.worldsplice/' -and $path -notmatch '^resources/runtime/sample/')) { throw "Unexpected path $path" }
@@ -17,8 +18,7 @@ $folder = Join-Path $tmp ('WS test ' + [guid]::NewGuid().ToString('N').Substring
 New-Item -Type Directory -Path $folder | Out-Null
 $env:WORLDSPLICE_TEST_PACKAGE=$folder
 try {
-  & "$env:SystemRoot\System32\tar.exe" -xf $Zip -C $folder
-  if ($LASTEXITCODE) { throw 'Archive extraction failed' }
+  [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$folder)
   . (Join-Path $PSScriptRoot '..\native\toolchain.ps1')
   Get-WorldArchives (Join-Path $folder 'resources\runtime\toolchain') -Bundled | Out-Null
   node (Join-Path $PSScriptRoot '..\test\desktop-login.mjs')

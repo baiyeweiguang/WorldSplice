@@ -22,9 +22,13 @@ if ($LASTEXITCODE) { throw 'Could not retrieve the Node license' }
 
 $name = "WorldSplice-v$version-windows-x64.zip"
 $zip = Join-Path $release $name
-# bsdtar includes the hidden sample revision, with the executable at the root.
-& "$env:SystemRoot\System32\tar.exe" --format zip -cf $zip -C $app .
-if ($LASTEXITCODE) { throw 'Archive creation failed' }
+# Standard ZIP paths (without a leading ./) for Windows Explorer's compressed folder view.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$tmp = "$zip.$([guid]::NewGuid()).tmp"
+try {
+  [IO.Compression.ZipFile]::CreateFromDirectory($app,$tmp,[IO.Compression.CompressionLevel]::Optimal,$false)
+  Move-Item -LiteralPath $tmp -Destination $zip -Force
+} finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp } }
 $hash = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 "$hash  $name" | Set-Content -Encoding Ascii -LiteralPath "$zip.sha256"
 Write-Host "$name $hash"
