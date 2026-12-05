@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build:
     if: "github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'release: windows '))"
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 30
     steps:
       - run: git config --global core.autocrlf false
@@ -23,6 +23,14 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Check workspace tools
+        shell: powershell
+        run: |
+          $env:WORLDSPLICE_DATA_HOME = Join-Path $env:RUNNER_TEMP 'runtime smoke'
+          $env:WORLDSPLICE_RUNTIME_CACHE = Join-Path $env:RUNNER_TEMP 'runtime archives'
+          New-Item -ItemType Directory -Path (Join-Path $env:WORLDSPLICE_DATA_HOME 'worlds\garden') -Force | Out-Null
+          .\WorldEngine\native\setup-world.ps1 -World garden -Initializing
+          Add-Content -Encoding UTF8 $env:GITHUB_ENV "WORLDSPLICE_RUNTIME_CACHE=$env:WORLDSPLICE_RUNTIME_CACHE"
       - run: npm ci --prefix WorldAgent/pi --ignore-scripts
       - run: npm run --prefix WorldAgent/pi build:offline
       - run: npm ci --prefix WorldAgent/skills/reference-to-world --ignore-scripts

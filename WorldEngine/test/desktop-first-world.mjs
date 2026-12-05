@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { mkdtempDisposable, mkdir, readFile } from "node:fs/promises";
+import { mkdtempDisposable, mkdir, realpath, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
@@ -8,7 +8,7 @@ import { _electron } from "playwright-core";
 import { executable } from "../scripts/desktop-paths.mjs";
 import { modelFixture } from "./helpers/model-fixture.mjs";
 
-await using temp = await mkdtempDisposable(join(tmpdir(), "ws-first-"));
+await using temp = await mkdtempDisposable(join(await realpath(tmpdir()), "ws-first-"));
 const user = join(temp.path, "user"),
   profile = join(temp.path, "profile"),
   parent = join(temp.path, "My Worlds");

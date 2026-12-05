@@ -80,6 +80,7 @@ class WorkspaceRunner {
                 foreach(System.Collections.DictionaryEntry v in Environment.GetEnvironmentVariables())
                     if(!keep.Contains((string)v.Key)) Environment.SetEnvironmentVariable((string)v.Key,null);
                 Environment.SetEnvironmentVariable("PATH",tools+";"+Path.Combine(tools,"python")+";"+Environment.SystemDirectory);
+                Environment.SetEnvironmentVariable("PSModulePath",Path.Combine(Path.GetDirectoryName(exe),"Modules"));
                 Environment.SetEnvironmentVariable("PATHEXT",".EXE;.COM");
                 Environment.SetEnvironmentVariable("TEMP",Path.Combine(local,"tmp"));
                 Environment.SetEnvironmentVariable("TMP",Path.Combine(local,"tmp"));
@@ -90,7 +91,7 @@ class WorkspaceRunner {
                 Environment.SetEnvironmentVariable("PIP_CACHE_DIR",Path.Combine(local,"cache"));
                 Environment.SetEnvironmentVariable("NPM_CONFIG_CACHE",Path.Combine(local,"cache"));
             }
-            string command=" -NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; New-PSDrive -Name World -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) | Out-Null; Set-Location World:; $OutputEncoding=[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=[Text.UTF8Encoding]::new($false); & ([scriptblock]::Create([Console]::In.ReadToEnd().TrimStart([char]0xFEFF))); if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }"));
+            string command=" -NoLogo -NoProfile -NonInteractive -EncodedCommand "+Convert.ToBase64String(Encoding.Unicode.GetBytes("$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Import-Module Microsoft.PowerShell.Management; Import-Module Microsoft.PowerShell.Utility; New-PSDrive -Name World -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) | Out-Null; Set-Location World:; $OutputEncoding=[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Console]::InputEncoding=[Text.UTF8Encoding]::new($false); & ([scriptblock]::Create([Console]::In.ReadToEnd().TrimStart([char]0xFEFF))); if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }"));
             ProcessInfo pi;
             Check(CreateProcess(exe,new StringBuilder("\""+exe+"\""+command),zero,zero,true,0x08080000,zero,Environment.CurrentDirectory,ref startup,out pi));
             WaitForSingleObject(pi.process,0xffffffff);
