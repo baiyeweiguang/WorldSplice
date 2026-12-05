@@ -679,3 +679,8 @@ export function getSessionsDir(): string {
 export function getDebugLogPath(): string {
 	return join(getAgentDir(), `${APP_NAME}-debug.log`);
 }
+
+/** WorldSplice hosts share one user-selected model across their sessions. */
+export function usesWorldModel(): boolean {
+	return process.env.WORLDSPLICE_GLOBAL_MODEL === "1";
+}

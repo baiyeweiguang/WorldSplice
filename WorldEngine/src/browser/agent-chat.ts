@@ -47,6 +47,7 @@ export function startWorkspace(preview?: Preview): void {
   const rootPath = document.querySelector<HTMLInputElement>("#root-path")!;
   const rootError = document.querySelector<HTMLElement>("#root-error")!;
   let library = "";
+  let single=false;const desktop=(window as Window & {worldDesktop?:{home(create?:boolean):Promise<void>}}).worldDesktop;const home=(create=false)=>void desktop?.home(create).catch(e=>{status.textContent=String(e)});
   let creating = false;
   description.maxLength = MAX_CHAT_LENGTH;
   const status = document.querySelector<HTMLParagraphElement>("#agent-status")!;
@@ -165,6 +166,9 @@ export function startWorkspace(preview?: Preview): void {
   }
 
   /** 从 Pi 会话恢复消息及工具记录，回复进行中时轮询状态。 */
+  window.addEventListener("model-changed", () => {
+    if (selected && mode === "chat" && !sending) void loadChat();
+  });
   async function loadChat(): Promise<void> {
     clearTimeout(polling);
     const request = ++chatLoad;
@@ -269,7 +273,8 @@ export function startWorkspace(preview?: Preview): void {
     createStatus.textContent = "";
     dialog.showModal();
   }
-  createButton.addEventListener("click", openCreate);
+  createButton.addEventListener("click",()=>single&&selected?document.querySelector<HTMLDialogElement>("#world-folder")?.showModal():openCreate());
+  dialog.addEventListener("close",()=>{if(single&&!selected&&!creating)home()});
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => { if (creating) event.preventDefault(); });
   async function create(descriptionText: string) {
@@ -562,6 +567,7 @@ export function startWorkspace(preview?: Preview): void {
     form.requestSubmit();
   });
   settings.addEventListener("click", () => {
+    if(single)return home();
     rootPath.value = library;
     rootError.textContent = "";
     rootDialog.showModal();
@@ -600,7 +606,15 @@ export function startWorkspace(preview?: Preview): void {
     controls();
     try {
       const config = await fetch(api + "/settings/root");
-      if (config.ok) library = (await config.json()).root;
+      if(config.ok){
+        const info=await config.json();library=info.root;single=info.singleWorld===true;
+        if(single){
+          document.body.classList.add("single-world");
+          settings.querySelector("span")!.textContent="切换世界";
+          settings.removeAttribute("aria-haspopup");
+          if(info.create){controls();openCreate();return;}
+        }
+      }
       controls();
       const response = await fetch(api);
       if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) {

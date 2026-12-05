@@ -1,6 +1,6 @@
 import { lstatSync, watch, type FSWatcher } from "node:fs";
 import { join } from "node:path";
-import { legacyStateName, pendingRevisionName, revisionsName, worldDataName } from "../../world/revisions.ts";
+import { legacyStateName, pendingRevisionName, revisionsName, worldDataName } from "../world/revisions.ts";
 
 /** Observe atomic head replacements as well as an old workspace's first migration. */
 export function watchWorld(workspace: string, changed: () => void, onError: (error: Error) => void) {

@@ -1,37 +1,40 @@
-import {loadRenderProfile,previewCapture} from "../../renderer/render-profile.ts";
-import {AlayaSession} from "../../renderer/alaya-session.ts";
-import { readRelease } from "../../world/releases.ts";
-import { legacyStateName, pendingRevisionName, revisionFile, worldDataName } from "../../world/revisions.ts";
+import { providerLogins } from "./provider-login.ts";
+import { modelCard, parseChoice } from "./models.ts";
+import { grantSharedModules } from "./pi-launch.ts";
+import { attachMemoryNotice } from "./memory-notice.ts";
+import {loadRenderProfile,previewCapture} from "../renderer/render-profile.ts";
+import {AlayaSession} from "../renderer/alaya-session.ts";
+import { readRelease } from "../world/releases.ts";
+import { isWorld,worldIdPattern } from "./workspace.ts";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { basename, isAbsolute, relative } from "node:path";
-import { libraryConfig, worldRecords, worldsRoot } from "../../world-library.ts";
+import { libraryConfig, worldRecords, worldsRoot } from "../world-library.ts";
 import { RuntimeBridge } from "./runtime-bridge.ts";
-import { readModel } from "../../world/assets.ts";
+import { readModel } from "../world/assets.ts";
 import { lstat, mkdir, readdir, realpath, rm } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
-import type { Plugin } from "vite";
+import type { HostAdapter } from "./host.ts";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
-import { readJson, writeJson } from "../../cli/files.ts";
-import {capturePreferences} from "../../renderer/capture-preferences.ts";
-import { roundState, vec3 } from "../../world/game-contract.ts";
-import { MAX_CHAT_LENGTH, WORLD_API, WORLD_CONTEXT, type ChatObservation, type ChatStatus, type TerminalEvent } from "../protocol.ts";
+import { readJson, writeJson } from "../cli/files.ts";
+import {capturePreferences} from "../renderer/capture-preferences.ts";
+import { roundState, vec3 } from "../world/game-contract.ts";
+import { MAX_CHAT_LENGTH, WORLD_API, type ChatObservation, type ChatStatus, type TerminalEvent } from "../browser/protocol.ts";
 import { createGBufferRelay } from "./gbuffer-relay.ts";
-import { livePacketLimit } from "../../live-gbuffer.ts";
-import { serveGameRuntime } from "./game-runtime.ts";
+import { livePacketLimit } from "../live-gbuffer.ts";
+
 import { createPiChat, userText } from "./pi-chat.ts";
 import { createPiTerminal } from "./pi-terminal.ts";
 import { referencePrompt } from "./reference-request.ts";
 import { referenceJobs } from "./reference-jobs.ts";
-import { createWorld } from "./create-workspace.ts";
+import { createWorld, setupTools } from "./create-workspace.ts";
 import { watchWorld } from "./watch-world.ts";
 const creationInput = z.strictObject({reference:z.uuid().optional(),description:z.string().trim().min(1).max(16000)});
 
 const loopbackAddresses = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-const worldIdPattern = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const terminalInput = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("resize"), cols: z.int().min(2).max(500), rows: z.int().min(2).max(200) }),
   z.strictObject({ type: z.literal("input"), data: z.string().min(1) }),
@@ -95,9 +98,10 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   }
 }
 
-/** 为 Vite 预览服务注册世界 API，以及运行时、终端和 G-Buffer 的 WebSocket 路由。 */
-export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld): Plugin {
-  const project = dirname(root);
+/** 为工作区服务注册世界 API，以及运行时、终端和 G-Buffer 的 WebSocket 路由。 */
+export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld) {
+  const logins = providerLogins(join(import.meta.dirname, "provider-worker.ts"));
+  const project = process.env.WORLDSPLICE_DATA_HOME || dirname(root);
   const references = referenceJobs(project);
   const drafts = join(project, "harness-data", "reference-staging");
   function prepared(workspace: string, job: string) {
@@ -107,10 +111,11 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     }
     return status.result;
   }
-  let worlds = worldsRoot(project);
+  const scoped=Boolean(process.env.WORLDSPLICE_WORLD_PARENT);
+  let current=process.env.WORLDSPLICE_WORLD_ID||"";
+  let worlds=process.env.WORLDSPLICE_WORLD_PARENT||worldsRoot(project);
   let managing = false;
   let mutations = 0;
-  let generation = 0;
   let reload = () => {};
   const clients = new Map<WebSocket, string>();
   const agents = new Map<string, WorldAgent>();
@@ -118,6 +123,25 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   const tokens = new Map<string, string>();
   let port = 0;
   let creating = false;
+  const shutdown = new AbortController();
+  const setups = new Set<Promise<unknown>>();
+  function track<T>(task:Promise<T>) {
+    setups.add(task);
+    return task.finally(()=>setups.delete(task));
+  }
+  function needsSetup(workspace:string){
+    return Boolean(process.env.WORLDSPLICE_RESOURCES) && (
+      !existsSync(join(worldRecords(project,workspace),"runtime.txt")) ||
+      !existsSync(join(workspace,".world-env")) ||
+      !existsSync(join(project,"harness-data/bin/WorkspaceRunner.exe")));
+  }
+  async function prepareTools(workspace:string){
+    if(needsSetup(workspace)) {
+      try { await track(setupTools(project, dirname(workspace), basename(workspace), worldRecords(project,workspace),shutdown.signal)); }
+      catch(error) { console.error(error);throw new RequestError(500,"工作区工具配置失败，请检查网络和目录权限，详情见桌面日志。"); }
+    }
+    shutdown.signal.throwIfAborted();
+  }
   function bridge(workspace: string) {
     let value = bridges.get(workspace);
     if (!value) {
@@ -157,27 +181,14 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   /** Recognize release-based workspaces and older worlds awaiting migration. */
   async function findWorkspace(id: string): Promise<string | undefined> {
     if (!worldIdPattern.test(id)) return;
-    const version = generation;
-    const directory = join(worlds, id);
-    try {
-      if (!(await lstat(directory)).isDirectory()) return;
-      const stat = (path: string) => lstat(path).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-      });
-      const data = join(directory, worldDataName);
-      const published = (await stat(data))?.isDirectory() &&
-        ((await stat(revisionFile(directory)))?.isFile() || (await stat(join(data, pendingRevisionName)))?.isFile());
-      if (published || ((await stat(join(directory, WORLD_CONTEXT)))?.isFile() &&
-          (await stat(join(directory, legacyStateName)))?.isFile())) {
-        if (generation === version) return directory;
-      }
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
+    if(scoped && id!==current)return;
+    const directory=join(worlds,id);
+    return isWorld(directory)?directory:undefined;
   }
 
   async function listWorkspaces(): Promise<string[]> {
     try {
+      if(scoped)return current && await findWorkspace(current)?[current]:[];
       const entries = await readdir(worlds, { withFileTypes: true });
       const ids = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
         return await findWorkspace(name) ? name : undefined;
@@ -208,7 +219,6 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     if (!input.success || input.data.root !== worlds) throw new RequestError(409, "世界目录已变化，请刷新页面。");
     if (managing || creating || mutations > 1) throw new RequestError(409, "世界正在使用中，请稍后重试。");
     managing = true;
-    generation++;
     try {
       if (id) {
         const workspace = await findWorkspace(id);
@@ -243,6 +253,25 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const route = (request.url ?? "").split("?")[0];
     if (managing) throw new RequestError(409, "正在更新世界目录。");
+    if (route === "/settings/models/login") {
+      if (!allowRequest(request, true)) throw new RequestError(403, "本地会话访问受限");
+      if (request.method !== "POST") throw new RequestError(405, "不支持的操作");
+      const input = await readBody(request);
+      try { json(response, 200, logins.request(input)); }
+      catch { throw new RequestError(400, "登录操作无效，请重试。"); }
+      return;
+    }
+    if (route === "/settings/models") {
+      if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "本地会话访问受限");
+      if (request.method !== "GET" && request.method !== "PUT") throw new RequestError(405, "不支持的操作");
+      const input = request.method === "PUT" ? await readBody(request) : undefined;
+      try {
+        json(response, 200, await modelCard(input === undefined ? undefined : parseChoice(input)));
+      } catch {
+        throw new RequestError(400, "无法读取或切换模型，请检查 Pi 全局配置。");
+      }
+      return;
+    }
     const ref = /^(?:\/([a-z0-9_-]+))?\/references\/([a-f0-9-]{36})$/.exec(route);
     if (ref) {
       if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "本地会话访问受限");
@@ -268,7 +297,8 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     }
     if (route === "/settings/root" || request.method === "DELETE") {
       if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "只接受本机预览页的请求。");
-      if (route === "/settings/root" && request.method === "GET") { json(response, 200, {root:worlds}); return; }
+      if (route === "/settings/root" && request.method === "GET") { json(response, 200, scoped?{root:worlds,singleWorld:true,create:!current}:{root:worlds}); return; }
+      if(scoped)throw new RequestError(409,"请从项目首页切换世界。");
       if (route === "/settings/root" && request.method === "PUT") return manage(request, response);
       const match = /^\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(route);
       if (request.method === "DELETE" && match) return manage(request, response, match[1]);
@@ -321,18 +351,20 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       if (!input.success) throw new RequestError(400, "请填写有效的世界描述。");
       if (nativeCreate && input.data.reference) throw new RequestError(400,"请在网页中创建参考世界。");
       const reference = input.data.reference ? prepared(drafts, input.data.reference) : undefined;
+      if(scoped&&current&&!nativeCreate)throw new RequestError(409,"请选择新世界的父目录。");
       if (creating) throw new RequestError(409, "正在创建另一个世界，请稍后重试。");
       creating = true;
       const controller = new AbortController();
       const disconnect = () => controller.abort();
       response.once("close", disconnect);
       try {
-        const result = await initialize(project, { description: input.data.description, ...(reference && { reference }) }, controller.signal, worlds, nativeCreate ? "terminal" : "chat");
+        const result = await track(initialize(project, { ...(scoped&&!current&&{folderName:process.env.WORLDSPLICE_FOLDER_NAME}),description: input.data.description, ...(reference && { reference }) }, AbortSignal.any([controller.signal,shutdown.signal]), worlds, nativeCreate ? "terminal" : "chat"));
+        if(scoped&&!current){current=result.id;process.send?.({type:"created",id:current});}
         if (!response.destroyed) json(response, 201, result);
       }
       catch (error) {
         console.error("创建世界失败", error);
-        const detail = error instanceof Error && error.message.startsWith("Pi ") ? error.message : "工作区初始化失败，请检查预览服务日志。";
+        const detail = error instanceof Error && (error.message.startsWith("Pi ")||error.message.startsWith("世界文件夹")) ? error.message : "工作区初始化失败，请检查预览服务日志。";
         throw new RequestError(503, detail);
       } finally {
         response.off("close", disconnect);
@@ -476,6 +508,12 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       else json(response, 409, { disposition: "idle", error: "当前回复已结束。" });
       return;
     }
+    if (needsSetup(workspace)) {
+      agent.switching=true;
+      try { await prepareTools(workspace); grantSharedModules(project,workspace); }
+      finally { agent.switching=false; }
+      if(response.destroyed)return;
+    }
     agent.chat ??= createPiChat(project, workspace, connection(workspace));
     if (agent.chat.busy) throw new RequestError(409, "Agent 正在回复。");
     response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
@@ -535,6 +573,8 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
         await agent.chat?.close();
         agent.chat = undefined;
         if (client.readyState !== client.OPEN) return;
+        await prepareTools(workspace);
+        if (client.readyState !== client.OPEN) return;
         terminal = createPiTerminal(project, workspace, connection(workspace), input, client, () => { agent.terminal = undefined; });
         agent.terminal = terminal;
       } finally {
@@ -569,6 +609,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       clients.set(client, workspace);
       client.once("close", () => clients.delete(client));
       if (action === "terminal") attach(client, workspace);
+      else if (action === "chat/memory") attachMemoryNotice(workspace, client);
       else if (action === "runtime") {
         const directory = worldRecords(project, workspace);
         void mkdir(directory, {recursive:true}).then(() => writeJson(join(directory, "connection.json"), connection(workspace))).catch(console.error);
@@ -584,19 +625,18 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   }
 
   return {
-    name: "world-agent-api",
-    apply: "serve",
-    configureServer(server) {
-      serveGameRuntime(server);
+    busy: () => creating || mutations > 0 || references.busy() || publishers.clients.size > 0 || [...agents.keys(), ...bridges.keys()].some(busy),
+    attach(server: HostAdapter) {
       server.httpServer?.once("listening", () => { const address = server.httpServer?.address(); if (address && typeof address !== "string") port = address.port; });
-      reload = () => server.ws.send({type:"full-reload"});
-      const base = `${server.config.base}${WORLD_API}`;
+      reload = server.reload;
+      const base = `${server.base}${WORLD_API}`;
       server.httpServer?.on("upgrade", (request, socket, head) => {
+        if(server.allowUpgrade && !server.allowUpgrade(request)){socket.destroy();return;}
         const path = request.url ?? "";
         if (!path.startsWith(`${base}/`)) return;
         const [, id, ...parts] = path.slice(base.length).split("/");
         const action = parts.join("/");
-        if (!id || !["runtime", "terminal", "gbuffer", "gbuffer/publish"].includes(action)) {
+        if (!id || !["runtime", "terminal", "chat/memory", "gbuffer", "gbuffer/publish"].includes(action)) {
           socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
           return;
         }
@@ -605,7 +645,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
           socket.destroy();
         });
       });
-      server.middlewares.use(base, (request, response) => {
+      server.use(base, (request, response) => {
         const mutating = request.method !== "GET";
         if (mutating) mutations++;
         void handle(request, response).finally(() => { if (mutating) mutations--; }).catch((error: unknown) => {
@@ -621,7 +661,10 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
         });
       });
     },
-    async closeBundle() {
+    async close() {
+      await logins.close();
+      shutdown.abort();
+      await Promise.allSettled(setups);
       await references.close();
       alaya?.close();
       for (const client of sockets.clients) client.terminate();

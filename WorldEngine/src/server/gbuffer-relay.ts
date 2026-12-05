@@ -1,9 +1,9 @@
 import { WebSocket } from "ws";
-import { decodeLiveFrame, encodeLiveFrame, type LiveFrameHeader } from "../../live-gbuffer.ts";
-import { usesEntityRegistry } from "../../capture-channels.ts";
-import { readProxyChannels, type CaptureEntity } from "../../proxy-channels.ts";
-import type { Dimensions } from "../../gbuffer.ts";
-import type { WorldState } from "../../world/state.ts";
+import { decodeLiveFrame, encodeLiveFrame, type LiveFrameHeader } from "../live-gbuffer.ts";
+import { usesEntityRegistry } from "../capture-channels.ts";
+import { readProxyChannels, type CaptureEntity } from "../proxy-channels.ts";
+import type { Dimensions } from "../gbuffer.ts";
+import type { WorldState } from "../world/state.ts";
 
 type Published = {
   header: LiveFrameHeader;

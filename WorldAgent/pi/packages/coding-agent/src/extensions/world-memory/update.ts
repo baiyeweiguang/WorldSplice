@@ -126,6 +126,7 @@ async function refreshMemory(workspace: string, { propose, evidence }: Request) 
 			}
 			if (updated !== previous.document) await replaceMemoryFile(join(workspace, memoryFile), updated);
 			await saveMemoryMetadata(workspace, {
+				lastUpdatedAt: updated !== document ? Date.now() : previous.metadata.lastUpdatedAt,
 				checked: { ...previous.sources, documentHash: memoryHash(updated) },
 			});
 		} catch (error) {
@@ -137,6 +138,7 @@ async function refreshMemory(workspace: string, { propose, evidence }: Request) 
 			)
 				return "superseded" as const;
 			await saveMemoryMetadata(workspace, {
+				lastUpdatedAt: previous.metadata.lastUpdatedAt,
 				checked: previous.metadata.checked,
 				failure: {
 					fingerprint: previous.sources.fingerprint,

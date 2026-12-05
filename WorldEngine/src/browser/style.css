@@ -1167,3 +1167,22 @@ dialog h2 {
 .search:focus-within {
   box-shadow: inset 0 0 0 1px #aaa;
 }
+
+.memory-status span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 20px 0;
+  color: var(--sub);
+  font-size: 12px;
+}
+.memory-status svg.lucide {
+  width: 14px;
+  height: 14px;
+}
+.memory-status time {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+}
+
+.single-world #delete-world,.single-world #library .search,.single-world .library-title{display:none}

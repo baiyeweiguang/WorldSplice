@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { readModel } from "../world/assets.ts";
-import { serveGameRuntime } from "../browser/server/game-runtime.ts";
-import { browserDeps } from "../browser/server/browser-deps.ts";
+import { serveGameRuntime } from "../browser/build/game-runtime.ts";
+import { browserDeps } from "../browser/build/browser-deps.ts";
 import { worldAssetRoot } from "./world-input.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

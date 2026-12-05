@@ -8,6 +8,7 @@ import { scanWorldSources } from "./sources.ts";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const metadataSchema = z.object({
+	lastUpdatedAt: z.number().int().positive().optional(),
 	checked: z.object({ fingerprint: hash, files: z.record(z.string(), hash), documentHash: hash }).optional(),
 	failure: z.object({ fingerprint: hash, documentHash: hash, message: z.string() }).optional(),
 });

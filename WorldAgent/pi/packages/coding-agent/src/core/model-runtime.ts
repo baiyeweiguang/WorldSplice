@@ -67,7 +67,7 @@ import {
 	classifierErrorResult,
 	imageErrorResult,
 } from "@earendil-works/pi-ai/utils/model-operations";
-import { getAgentDir } from "../config.ts";
+import { getAgentDir, usesWorldModel } from "../config.ts";
 import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
 import { AuthStorage as DefaultAuthStorage } from "./auth-storage.ts";
 import { ModelConfig } from "./model-config.ts";
@@ -239,6 +239,11 @@ export class ModelRuntime implements Models {
 			}
 			return withRemoteCatalog(provider, options.catalogBaseUrl, builtinModelDataGeneratedAt);
 		});
+		// Also make the bundled local provider available to extension-free WorldSplice sessions.
+		if (usesWorldModel()) {
+			const { createLlamaProvider } = await import("../extensions/llama/provider.ts");
+			providers.push(createLlamaProvider().provider);
+		}
 		const runtime = new ModelRuntime(
 			credentials,
 			config,

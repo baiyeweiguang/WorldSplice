@@ -1,9 +1,11 @@
+import {modelEnvironment} from "./model-profile.ts";
+import { resources } from "./paths.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { worldRecords } from "../../world-library.ts";
+import { worldRecords } from "../world-library.ts";
 
 const DEFAULT_WEB_ACCESS_EXTENSION = "https://github.com/nicobailon/pi-web-access.git@f5a745af5bf7c81fa55d47bf86c4afa25ac870e8";
 
@@ -27,18 +29,15 @@ function grantReadExecute(directory: string, workspace: string, runner: string) 
 
 /** 集中生成网页聊天和终端共用的 Pi 启动参数、会话目录与工作区环境。 */
 export function piLaunch(project: string, workspace: string, env: Record<string, string>) {
-  const bundle = join(project, "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
-  const skills = join(project, "WorldAgent", "skills");
+  const bundle = join(resources(project), "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
+  const extension = join(resources(project),"web-extension/node_modules/pi-web-access/index.ts");
+  const skills = join(resources(project), "WorldAgent", "skills");
   const runner = join(project, "harness-data", "bin", "WorkspaceRunner.exe");
-  grantReadExecute(skills, workspace, runner);
-  grantReadExecute(join(project, "WorldEngine", "src", "coordinates"), workspace, runner);
+  grantSharedModules(project,workspace);
   const sessions = join(worldRecords(project, workspace), "sessions");
   mkdirSync(sessions, { recursive: true });
-  // The browser runtime may run as a restricted account that cannot write the
-  // user's global ~/.pi directory. Keep per-world Pi state inside the world
-  // workspace unless the host explicitly supplied another directory.
-  const agentDir = process.env.PI_CODING_AGENT_DIR || join(workspace, ".pi", "agent");
-  mkdirSync(agentDir, { recursive: true });
+  const profile = modelEnvironment();
+  const agentDir = profile.PI_CODING_AGENT_DIR;
   const npmCache = process.env.npm_config_cache || process.env.NPM_CONFIG_CACHE || join(agentDir, "npm-cache");
   // 把工作区内的旧会话复制到共用目录，保留共用目录中已有的版本。
   const old = join(workspace, ".pi", "sessions");
@@ -50,7 +49,7 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
   // 为网页会话指定当前工作区和执行隔离命令的 Windows 启动器。
   const runtimeEnv = {
     ...env,
-    PI_CODING_AGENT_DIR: agentDir,
+    ...profile,
     npm_config_cache: npmCache,
     WORLDSPLICE_WORKSPACE: workspace,
     WORLDSPLICE_RUNNER: runner,
@@ -62,7 +61,7 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
     sdkPath: join(bundle, "index.js"),
     cwd: workspace, env: runtimeEnv,
     args: [
-      "--no-extensions", "-e", "builtin:worldsplice", "-e", DEFAULT_WEB_ACCESS_EXTENSION,
+      "--no-extensions", "-e", "builtin:worldsplice", "-e", existsSync(extension) ? extension : DEFAULT_WEB_ACCESS_EXTENSION,
       "--no-mcp", "--no-prompt-templates", "--no-themes",
       "--tools", [
         "read", "write", "edit", "powershell", "ask_user", "world_memory",
@@ -77,4 +76,10 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
         (existsSync(runtime) ? readFileSync(runtime, "utf8") : "No verified Python/Node runtime receipt for this world yet."),
     ],
   };
+}
+
+export function grantSharedModules(project:string,workspace:string){
+  const runner=join(project,"harness-data/bin/WorkspaceRunner.exe");
+  grantReadExecute(join(resources(project),"WorldAgent/skills"),workspace,runner);
+  grantReadExecute(join(resources(project),"WorldEngine/src/coordinates"),workspace,runner);
 }

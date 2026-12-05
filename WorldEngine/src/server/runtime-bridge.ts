@@ -1,16 +1,16 @@
 import {lstat,readFile} from "node:fs/promises";
 import {join} from "node:path";
-import {WorldPublisher} from "../../world/publisher.ts";
-import { RESET_APPROVAL_TIMEOUT_MS, type ResetApproval, type Viewpoint } from "../protocol.ts";
-import { readRegistry } from "../../world/assets.ts";
+import {WorldPublisher} from "../world/publisher.ts";
+import { RESET_APPROVAL_TIMEOUT_MS, type ResetApproval, type Viewpoint } from "../browser/protocol.ts";
+import { readRegistry } from "../world/assets.ts";
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { z } from "zod";
-import type { WorldState } from "../../world/state.ts";
-import { moduleStatus } from "../../world/module-build.ts";
-import { roundState } from "../../world/game-contract.ts";
-import { entityCaptureId } from "../../proxy-channels.ts";
-import { semanticClassSchema } from "../../world/entity-proxy.ts";
+import type { WorldState } from "../world/state.ts";
+import { moduleStatus } from "../world/module-build.ts";
+import { roundState } from "../world/game-contract.ts";
+import { entityCaptureId } from "../proxy-channels.ts";
+import { semanticClassSchema } from "../world/entity-proxy.ts";
 
 const point = z.tuple([z.number(), z.number(), z.number()]);
 const viewpoint = z.strictObject({
@@ -183,7 +183,7 @@ export class RuntimeBridge {
       const request = JSON.parse(await readFile(path, "utf8"));
       if (request.views?.length > 16 || request.size?.width * request.size?.height > 1048576)
         throw Error("Capture up to 16 calibrated views of at most one megapixel per request");
-      const { captureViews } = await import("../../cli/capture-views.ts");
+      const { captureViews } = await import("../cli/capture-views.ts");
       const directory = "capture-" + randomUUID();
       const modules = z.array(z.string()).default([]).parse(request.modules);
       const index = await captureViews(this.workspace, request, join(root, directory), modules);

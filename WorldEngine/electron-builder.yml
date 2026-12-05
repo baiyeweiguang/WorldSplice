@@ -1,0 +1,10 @@
+appId: org.worldsplice.engine
+productName: WorldSplice
+directories:
+  app: .cache/desktop-app
+  output: ../release
+electronDist: node_modules/electron/dist
+npmRebuild: false
+win:
+  target: dir
+  icon: .cache/desktop-app/icon.png

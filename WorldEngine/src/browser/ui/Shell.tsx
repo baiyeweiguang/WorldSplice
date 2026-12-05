@@ -1,3 +1,4 @@
+import {WorldFolderCard} from "./WorldFolderCard.tsx";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   PanelRight,
@@ -85,7 +86,7 @@ function WorldList() {
 }
 export function Sidebar() {
   return (
-    <aside className="sidebar" id="library">
+    <><WorldFolderCard/><aside className="sidebar" id="library">
       <Brand />
       <button id="new-world" type="button" aria-haspopup="dialog" disabled>
         <SquarePen />
@@ -96,7 +97,7 @@ export function Sidebar() {
         <Settings2 />
         <span>根目录设置</span>
       </button>
-    </aside>
+    </aside></>
   );
 }
 function PanelButton({ side }: { side: "left" | "right" }) {

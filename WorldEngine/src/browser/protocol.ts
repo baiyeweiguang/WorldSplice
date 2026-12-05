@@ -26,6 +26,8 @@ export type TerminalEvent =
   | { type: "exit"; code: number }
   | { type: "error"; message: string };
 
+export type MemoryNotice = { updatedAt: number | null };
+
 export type ChatMessage = { role: "user" | "assistant"; text: string };
 
 export type ChatObservation = {

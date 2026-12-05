@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { Bone, Group, Matrix4, Scene, Skeleton, Vector3, Quaternion } from "three";
 import { EntityRegistry } from "../src/browser/entity-registry.ts";
-import { createGBufferRelay } from "../src/browser/server/gbuffer-relay.ts";
+import { createGBufferRelay } from "../src/server/gbuffer-relay.ts";
 import { liveChannelLayout } from "../src/capture-channels.ts";
 import { LIVE_FORMAT, decodeLiveFrame, encodeLiveFrame } from "../src/live-gbuffer.ts";
 import { packBoxes, packSkeletons, readProxyChannels } from "../src/proxy-channels.ts";

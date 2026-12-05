@@ -1,6 +1,7 @@
 param([Parameter(Mandatory=$true)][ValidatePattern('^[a-z0-9][a-z0-9_-]{0,63}$')][string]$World, [switch]$Initializing, [string]$WorldsRoot, [string]$Records)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path (Split-Path $PSScriptRoot)
+if ($env:WORLDSPLICE_DATA_HOME) { $project = $env:WORLDSPLICE_DATA_HOME }
 if (!$WorldsRoot) {
   $config = Join-Path $project 'harness-data\world-library.json'
   $WorldsRoot = if (Test-Path -LiteralPath $config) { (Get-Content -LiteralPath $config -Raw -Encoding UTF8 | ConvertFrom-Json).root } else { Join-Path $project 'worlds' }

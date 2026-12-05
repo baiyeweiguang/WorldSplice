@@ -500,3 +500,6 @@ export { formatDimensionNote, type ResizedImage, resizeImage } from "./utils/ima
 export { detectSupportedImageMimeTypeFromFile } from "./utils/mime.ts";
 // Shell utilities
 export { getPowerShellConfig, getShellConfig } from "./utils/shell.ts";
+
+export { createLoginServices } from "./core/auth-services.ts";
+export { defaultModelPerProvider } from "./core/model-resolver.ts";

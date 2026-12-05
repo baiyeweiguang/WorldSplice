@@ -4,13 +4,12 @@ export function Dialogs() {
     <>
       <dialog id="create-world" aria-labelledby="create-title">
         <form id="create-form">
-          <h2 id="create-title">创建新世界</h2>
-          <label htmlFor="world-description">世界描述</label>
-          <textarea
+          <h2 id="create-title">世界描述</h2>
+          <textarea aria-labelledby="create-title"
             id="world-description"
             rows={5}
             required
-            placeholder="例如：一座山间驿站，玩家沿溪流寻找三座废弃的水车。"
+            placeholder="描述你想创建的世界…"
           ></textarea>
           <Attachment id="create-reference" />
           <p id="create-status" role="status"></p>

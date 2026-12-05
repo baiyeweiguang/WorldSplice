@@ -1,3 +1,4 @@
+import { pendingBrief } from "./link-review.ts";
 import { emptyMemory } from "../world-memory/document.ts";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -135,7 +136,7 @@ export async function readSeed() {
 export async function scaffold(
 	directory: string,
 	description: string,
-	brief: ReturnType<typeof parseBrief>,
+	brief: ReturnType<typeof parseBrief> | undefined,
 	initial: Awaited<ReturnType<typeof readSeed>>,
 ) {
 	await assertUninitialized(directory);
@@ -165,7 +166,7 @@ export async function scaffold(
 	}
 	for (const sub of folders) await mkdir(join(directory, sub), { recursive: true });
 	const section = (title: string, items: string[]) => `## ${title}\n\n${items.map((x) => `- ${x}`).join("\n")}`;
-	const doc = `${[
+	const doc = !brief ? pendingBrief(description) : `${[
 		`# ${brief.title}`,
 		brief.premise,
 		`## 用户原始描述\n\n${description}`,

@@ -1,3 +1,4 @@
+import { usesWorldModel } from "../config.ts";
 import { workspaceOperations } from "./tools/workspace-operations.ts";
 /**
  * AgentSession - Core abstraction for agent lifecycle and session management.
@@ -2166,6 +2167,20 @@ export class AgentSession {
 		return { images: normalizedImages, hints };
 	}
 
+	/** Adopt the shared WorldSplice selection at an idle boundary. */
+	async syncWorldModel(): Promise<void> {
+		if (!usesWorldModel() || this.isStreaming) return;
+		const { provider, id } = await this.settingsManager.readGlobalModelSelection();
+		if (!provider || !id || (this.model?.provider === provider && this.model.id === id)) return;
+		let next = this._modelRuntime.getModel(provider, id);
+		if (!next) {
+			await this._modelRuntime.refresh({ allowNetwork: false });
+			next = this._modelRuntime.getModel(provider, id);
+		}
+		if (!next) throw new Error("全局模型不可用，请更换模型。");
+		if (!this.isStreaming) await this.setModel(next, { persist: false });
+	}
+
 	/**
 	 * Send a prompt to the agent.
 	 * - Handles extension commands (registered via pi.registerCommand) immediately, even during streaming
@@ -2254,6 +2269,8 @@ export class AgentSession {
 			preflightResult?.("queued");
 			return undefined;
 		}
+
+		if (usesWorldModel()) await this.syncWorldModel();
 
 		// Validate model
 		if (!this.model) {
@@ -2654,7 +2671,7 @@ export class AgentSession {
 	/**
 	 * Set model directly.
 	 * Validates that auth is configured and saves to the session transcript.
-	 * Persists to global defaults only when options.persist is true.
+	 * WorldSplice defaults to persistence. Other clients opt in via options.persist.
 	 * @throws Error if no auth is configured for the model
 	 */
 	async setModel(model: Model<any>, options: ModelMutationOptions = {}): Promise<void> {
@@ -2666,7 +2683,7 @@ export class AgentSession {
 		const thinkingLevel = this._getThinkingLevelForModelSwitch(model);
 		this.agent.state.model = model;
 		this.sessionManager.appendModelChange(model.provider, model.id);
-		if (options.persist) {
+		if (options.persist ?? usesWorldModel()) {
 			this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 			this._addPersistedDefaultToNonEmptyScope(model);
 		}
@@ -2729,7 +2746,7 @@ export class AgentSession {
 		// Apply model
 		this.agent.state.model = next.model;
 		this.sessionManager.appendModelChange(next.model.provider, next.model.id);
-		if (options.persist) {
+		if (options.persist ?? usesWorldModel()) {
 			this.settingsManager.setDefaultModelAndProvider(next.model.provider, next.model.id);
 			this._addPersistedDefaultToNonEmptyScope(next.model);
 		}
@@ -2760,7 +2777,7 @@ export class AgentSession {
 		const thinkingLevel = this._getThinkingLevelForModelSwitch(nextModel);
 		this.agent.state.model = nextModel;
 		this.sessionManager.appendModelChange(nextModel.provider, nextModel.id);
-		if (options.persist) {
+		if (options.persist ?? usesWorldModel()) {
 			this.settingsManager.setDefaultModelAndProvider(nextModel.provider, nextModel.id);
 			this._addPersistedDefaultToNonEmptyScope(nextModel);
 		}

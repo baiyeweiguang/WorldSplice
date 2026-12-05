@@ -1,3 +1,4 @@
+import { referenceLinks } from "./link-review.ts";
 import { getAgentDir } from "../../config.ts";
 import { createEventBus } from "../../core/event-bus.ts";
 import { DefaultResourceLoader } from "../../core/resource-loader.ts";
@@ -92,7 +93,8 @@ async function runInitCommand(
 		await session.prompt(`/init-world ${description}`);
 		const result = await done.promise;
 		await session.waitForIdle();
-		return { ...result, openingPrompt: opening === "chat" ? CHAT_OPENING_PROMPT : undefined };
+		const prompt = referenceLinks(description).length ? "请核实 WORLD.md 中的参考链接，与我确认还原范围。" : CHAT_OPENING_PROMPT;
+		return { ...result, openingPrompt: opening === "chat" ? prompt : undefined };
 	} finally {
 		signal.removeEventListener("abort", abort);
 		stop();

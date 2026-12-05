@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
-import { browserDeps } from "../src/browser/server/browser-deps.ts";
-import { referencePrompt } from "../src/browser/server/reference-request.ts";
-import { userText } from "../src/browser/server/pi-chat.ts";
+import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { referencePrompt } from "../src/server/reference-request.ts";
+import { userText } from "../src/server/pi-chat.ts";
 
 const reference = { id: "abcd01234567", kind: "video", dir: "private-directory" };
 const message = "整理桌面" + referencePrompt(reference, "edit");
@@ -30,6 +30,9 @@ try {
   const browser = await chromium.launch({ channel: "msedge" });
   try {
     const page = await browser.newPage();
+    await page.routeWebSocket("**/chat/memory", (socket) =>
+      socket.send(JSON.stringify({ updatedAt: null })),
+    );
     const uploads = [],
       messages = [];
     let phase = "inference";
@@ -67,7 +70,7 @@ try {
     assert.equal(await loc("#edit-mode").count(), 0);
     assert.equal(await page.getByRole("heading", { name: "渲染Proxy推流" }).count(), 1);
     assert.equal(await page.getByRole("checkbox", { name: "渲染Proxy推流" }).count(), 1);
-    assert.ok(await loc(".brand img").evaluate(img => img.complete && img.naturalWidth > 0));
+    assert.ok(await loc(".brand img").evaluate((img) => img.complete && img.naturalWidth > 0));
     const chat = "#chat-reference",
       create = "#create-reference";
     await loc(".search input").fill("b");

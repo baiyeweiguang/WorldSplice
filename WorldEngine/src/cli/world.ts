@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { text } from "node:stream/consumers";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { RuntimeBridge } from "../browser/server/runtime-bridge.ts";
+import { RuntimeBridge } from "../server/runtime-bridge.ts";
 import { expandAssetAdds, publishModel } from "../world/assets.ts";
 import { buildWorldModules, modulePaths } from "../world/module-build.ts";
 import { applyWorldPatch, verifyGeometry, worldSchema, type WorldState } from "../world/state.ts";

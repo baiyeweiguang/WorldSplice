@@ -1,3 +1,4 @@
+import { resources } from "./paths.ts";
 import { createWriteStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -5,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import type { IncomingMessage } from "node:http";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { worldRecords } from "../../world-library.ts";
+import { worldRecords } from "../world-library.ts";
 
 type Progress = { phase: string; completed?: number; totalFiles?: number; observationId?: string };
 type Result = { id: string; dir: string; cached: boolean; serverCached: boolean; kind: string };
@@ -67,7 +68,7 @@ export function referenceJobs(project: string) {
       try {
         const tool: Tool = await import(
           /* @vite-ignore */ pathToFileURL(
-            join(project, "WorldAgent/skills/reference-to-world/scripts/prepare.mjs"),
+            join(resources(project), "WorldAgent/skills/reference-to-world/scripts/prepare.mjs"),
           ).href
         );
         const ext = Object.keys(tool.mediaTypes).find(
@@ -138,6 +139,7 @@ export function referenceJobs(project: string) {
         if (address === key(ws, job.status.job) && !job.work) jobs.delete(address);
       }
     },
+    busy:()=>[...jobs.values()].some(j=>Boolean(j.work)),
     active(ws: string) {
       return [...jobs].some(([k, j]) => k === key(ws, j.status.job) && Boolean(j.work));
     },

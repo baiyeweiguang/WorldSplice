@@ -1,3 +1,4 @@
+import { pendingDescription } from "../world-init/link-review.ts";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -67,7 +68,7 @@ export async function refreshDesign(workspace: string, propose: DesignProposal, 
 		};
 		const previous = await snapshot();
 		const { document, memory, published, fingerprint } = previous;
-		if (document === undefined) return;
+		if (document === undefined || pendingDescription(document) !== undefined) return;
 		const marker = join(workspace, ".pi", "world-memory", "design.hash");
 		if (!evidence.requests.length && !evidence.tools.length && (await optionalFile(marker)) === fingerprint(document))
 			return;

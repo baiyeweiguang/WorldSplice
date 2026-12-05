@@ -1,3 +1,5 @@
+import {ModelCard} from "./ModelCard.tsx";
+import { MemoryStatus } from "./MemoryStatus.tsx";
 import { MessageSquare, Bot, SquareTerminal, ArrowUp } from "lucide-react";
 import { Attachment, ChatLog } from "./Chat.tsx";
 export function Agent() {
@@ -31,6 +33,7 @@ export function Agent() {
 
       <div id="chat-pane">
         <ChatLog />
+        <MemoryStatus />
         <form id="agent-form">
           <section id="agent-question" aria-labelledby="agent-question-title" hidden>
             <h3 id="agent-question-title">Agent 等待你的回复</h3>
@@ -98,6 +101,7 @@ export function Agent() {
         <p id="agent-status" role="status">
           正在连接 Pi Agent…
         </p>
+        <ModelCard />
       </div>
     </section>
   );

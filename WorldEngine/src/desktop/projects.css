@@ -1,0 +1,154 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #fbfbfa;
+  color: #242424;
+  font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 48px 24px 9vh;
+}
+section {
+  width: min(100%, 390px);
+  text-align: center;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+.brand {
+  font-size: 20px;
+  letter-spacing: -0.8px;
+  font-weight: 600;
+}
+h1 {
+  font-size: 30px;
+  line-height: 1.28;
+  font-weight: 600;
+  letter-spacing: -1px;
+  margin: 0;
+}
+p {
+  color: #686868;
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 26px;
+  flex-wrap: wrap;
+}
+button {
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.actions button {
+  border: 1px solid #dededc;
+  background: #fff;
+  color: #333;
+  padding: 10px 18px;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px #0000000a;
+}
+.actions button:first-child {
+  background: #292929;
+  color: white;
+  border-color: transparent;
+}
+.actions button:hover {
+  background: #f2f2f0;
+}
+.actions button:first-child:hover {
+  background: #404040;
+}
+button:focus-visible {
+  outline: 2px solid #777;
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.65;
+  flex-shrink: 0;
+}
+aside {
+  margin-top: 42px;
+  text-align: left;
+}
+h2 {
+  font-size: 12px;
+  font-weight: 500;
+  color: #696969;
+  margin: 0 10px 8px;
+}
+.recent {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-align: left;
+  gap: 14px;
+  color: #333;
+}
+.recent:hover {
+  background: #efefed;
+}
+.recent span {
+  flex: 1;
+  min-width: 0;
+}
+strong,
+small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+strong {
+  font-weight: 550;
+}
+small {
+  margin-top: 3px;
+  color: #6a6a6a;
+  font-size: 12px;
+}
+.recent svg:last-child {
+  width: 14px;
+  color: #888;
+}
+
+.example {
+  border: 0;
+  background: none;
+  color: #686868;
+  margin: 14px auto 0;
+  font-size: 12px;
+}
+.example:hover {
+  text-decoration: underline;
+}
+aside {
+  max-height: 36vh;
+  overflow: auto;
+  scrollbar-width: thin;
+}

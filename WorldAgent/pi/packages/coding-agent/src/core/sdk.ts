@@ -1,3 +1,4 @@
+import { usesWorldModel } from "../config.ts";
 import { join } from "node:path";
 import { Agent, type AgentMessage, setDefaultStreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
@@ -222,7 +223,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	);
 
 	// If session has data, try to restore model from it
-	if (!model && hasExistingSession && sessionModel) {
+	if (!model && hasExistingSession && sessionModel && !usesWorldModel()) {
 		const restoredModel = modelRuntime.getModel(sessionModel.provider, sessionModel.modelId);
 		if (restoredModel && modelRuntime.hasConfiguredAuth(restoredModel.provider)) {
 			model = restoredModel;

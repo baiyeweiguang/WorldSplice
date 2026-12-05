@@ -4,7 +4,7 @@ import serialization from "@xterm/addon-serialize";
 import headless from "@xterm/headless";
 import { spawn } from "node-pty";
 import { WebSocket } from "ws";
-import type { TerminalEvent, TerminalSize } from "../protocol.ts";
+import type { TerminalEvent, TerminalSize } from "../browser/protocol.ts";
 import { piLaunch } from "./pi-launch.ts";
 import { watchWorld } from "./watch-world.ts";
 

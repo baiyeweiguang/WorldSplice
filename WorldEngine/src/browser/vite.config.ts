@@ -1,15 +1,16 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
-import { agentApi } from "./server/agent-api.ts";
-import { gameRuntime } from "./server/game-runtime.ts";
-import { browserDeps } from "./server/browser-deps.ts";
+import { agentApi } from "./build/vite-host.ts";
+import { gameRuntime } from "./build/game-runtime.ts";
+import { browserDeps } from "./build/browser-deps.ts";
 
 const browser = dirname(fileURLToPath(import.meta.url));
 const engine = resolve(browser, "../..");
 
 export default defineConfig({
   root: browser,
+  cacheDir: process.env.WORLDSPLICE_VITE_CACHE,
   build: {
     outDir: resolve(engine, "dist"),
     emptyOutDir: true,

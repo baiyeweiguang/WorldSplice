@@ -1,3 +1,4 @@
+import { usesWorldModel } from "../config.ts";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import type { ScrollViewScrollbar, TerminalCapabilities, WheelScrollLines } from "@earendil-works/pi-tui";
@@ -705,12 +706,19 @@ export class SettingsManager {
 		return sessionDir ? normalizePath(sessionDir) : sessionDir;
 	}
 
+	async readGlobalModelSelection() {
+		await this.writeQueue;
+		const { settings, error } = SettingsManager.tryLoadFromStorage(this.storage, "global");
+		if (error) throw new Error("无法读取全局模型配置。");
+		return { provider: settings.defaultProvider, id: settings.defaultModel };
+	}
+
 	getDefaultProvider(): string | undefined {
-		return this.settings.defaultProvider;
+		return usesWorldModel() ? this.globalSettings.defaultProvider : this.settings.defaultProvider;
 	}
 
 	getDefaultModel(): string | undefined {
-		return this.settings.defaultModel;
+		return usesWorldModel() ? this.globalSettings.defaultModel : this.settings.defaultModel;
 	}
 
 	setDefaultProvider(provider: string): void {
@@ -1350,7 +1358,7 @@ export class SettingsManager {
 	}
 
 	getEnabledModels(): string[] | undefined {
-		return this.settings.enabledModels;
+		return usesWorldModel() ? this.globalSettings.enabledModels : this.settings.enabledModels;
 	}
 
 	/** The resolved `defaultTools` selection, or undefined when no settings layer sets it. */

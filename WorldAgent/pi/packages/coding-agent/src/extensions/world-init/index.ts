@@ -1,3 +1,4 @@
+import { linkReview, referenceLinks } from "./link-review.ts";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Type } from "typebox";
@@ -17,6 +18,7 @@ import {
 } from "./workspace.ts";
 
 export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat" = "terminal") {
+	linkReview(pi);
 	pi.registerTool({
 		name: "ask_user",
 		label: "Ask user",
@@ -117,7 +119,9 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 					let repair: { previousResponse: string; validationError: string } | undefined;
 					let repeats = 0;
 					const signal = AbortSignal.any([run.controller.signal, AbortSignal.timeout(180000)]);
-					for (;;) {
+					const pendingLinks = opening === "chat" && referenceLinks(input.data.description).length > 0;
+					if (pendingLinks) run.id = await scaffold(ctx.cwd, input.data.description, undefined, initial);
+					while (!run.id) {
 						signal.throwIfAborted();
 						const reply = await ctx.modelRegistry
 							.streamSimple(
@@ -155,7 +159,7 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 					await writeFile(join(ctx.cwd, sdkPath), sdk, { flag: "wx" });
 					if (opening === "chat") {
 						await publishInitial(ctx.cwd, run.controller.signal);
-						finish({ id: run.id, summary: "世界说明和初始快照已就绪。" }, ctx);
+						finish({ id: run.id, summary: pendingLinks ? "初始快照已就绪，等待核实参考链接。" : "世界说明和初始快照已就绪。" }, ctx);
 						return;
 					}
 					pi.sendUserMessage(`${OPENING_PROMPT}\n\nWorld SDK:\n${sdk}`);
