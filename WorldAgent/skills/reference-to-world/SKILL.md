@@ -11,7 +11,7 @@ When supplied a web-reference manifest, read its selected local images and uses.
 
 ## Prepare on the host
 
-Use an existing local bundle if supplied. For a local photo or video, run `node scripts/prepare.mjs <media> <workspace>/output/observations --frames 16` on the host. Install locked Skill dependencies and build the Pi MCP package first. Configure WORLDSPLICE_OBSERVATIONS_MCP for the forwarded endpoint (default http://127.0.0.1:8100/mcp). The service patch in server/ applies from the MAVE server root with `patch -p1`. Images produce one native frame. Progress goes to stderr and the result names the validated directory. Ctrl+C cancels. Retry with the same input and parameters to reuse a published package.
+Use an existing local bundle if supplied. For a local photo or video, run `node scripts/prepare.mjs <media> <workspace>/output/observations --frames 16` on the host. Install locked Skill dependencies and build the Pi MCP package first. Configure WORLDSPLICE_OBSERVATIONS_MCP for the forwarded endpoint (default http://127.0.0.1:8100/mcp). For optional self-hosting, see the [observation server setup](server/README.md). Images produce one native frame. Progress goes to stderr and the result names the validated directory. Ctrl+C cancels. Retry with the same input and parameters to reuse a published package.
 
 The preview host accepts raw media via same-origin PUT to `/api/worlds/<id>/references/<uuid>?frames=16&res=504` with the media Content-Type. Poll GET on the same path or cancel with DELETE. Use a fresh UUID when retrying. Wait for complete and read result.dir. Failed jobs include an error. Job status lives in host memory. Packages persist in the workspace.
 

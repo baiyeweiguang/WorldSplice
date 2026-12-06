@@ -1,0 +1,9 @@
+!README.md
+/envs/
+/.venv/
+/models/
+/data/
+/outputs/
+/tmp/
+__pycache__/
+*.py[cod]
