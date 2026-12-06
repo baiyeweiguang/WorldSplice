@@ -23,20 +23,16 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Check workspace tools
-        shell: powershell
-        run: |
-          $env:WORLDSPLICE_DATA_HOME = Join-Path $env:RUNNER_TEMP 'runtime smoke'
-          $env:WORLDSPLICE_RUNTIME_CACHE = Join-Path $env:RUNNER_TEMP 'runtime archives'
-          New-Item -ItemType Directory -Path (Join-Path $env:WORLDSPLICE_DATA_HOME 'worlds\garden') -Force | Out-Null
-          .\WorldEngine\native\setup-world.ps1 -World garden -Initializing
-          Add-Content -Encoding UTF8 $env:GITHUB_ENV "WORLDSPLICE_RUNTIME_CACHE=$env:WORLDSPLICE_RUNTIME_CACHE"
       - run: npm ci --prefix WorldAgent/pi --ignore-scripts
       - run: npm run --prefix WorldAgent/pi build:offline
+      - name: Install the Windows sandbox on the runner
+        run: node WorldAgent/pi/packages/sandbox/vendor/sandbox-runtime/dist/cli.js windows-install --skip-profile-grant
       - run: npm ci --prefix WorldAgent/skills/reference-to-world --ignore-scripts
       - run: npm ci --prefix WorldEngine
       - run: npm run --prefix WorldEngine desktop:portable
       - name: Test extracted portable archive
+        env:
+          DESKTOP_TEST_SANDBOX: '1'
         run: ./WorldEngine/scripts/test-portable.ps1 -Zip (Get-ChildItem release/WorldSplice-*.zip).FullName
       - uses: actions/upload-artifact@v4
         with:
@@ -73,11 +69,11 @@ jobs:
             exit 1
           fi
           cat >notes <<EOF
-          用自然语言创建、试玩和修改 3D 世界。
+          WorldAgent 现在通过 Anthropic Sandbox Runtime 编辑世界。Windows 便携包内置沙箱运行组件，聊天文件工具和 Pi 终端使用同一套工作区权限。
 
-          1. 下载 **$zip**，完整解压到一个新文件夹，双击 **WorldSplice.exe**。适用于 Windows x64，便携包未签名。
-          2. 点「打开示例」即可试玩。要创建自己的世界，先点「更换模型 → 添加提供方」登录。
-          3. 点「创建世界」，选一个保存位置，描述你想玩的场景。详情见 [使用指南](https://github.com/$GH_REPO/blob/$tag/README.md)。
+          1. 下载 **$zip**，完整解压到一个新文件夹。适用于 Windows x64，便携包未签名。
+          2. 首次创建或编辑世界前，在解压目录打开 PowerShell，运行 \`.\WorldSplice.exe --setup-sandbox\` 并确认管理员授权。安装器将配置沙箱账户和出站网络规则。
+          3. 双击 **WorldSplice.exe**，点「打开示例」即可试玩。要创建自己的世界，点「更换模型 → 添加提供方」登录，再点「创建世界」选择位置并描述场景。详情见 [使用指南](https://github.com/$GH_REPO/blob/$tag/README.md)。
 
           包内包含 Pi、Node.js、Python 和 Pillow。联网模型需要自己的账号或 API Key，图片和视频重建需要另行配置观测服务。个人世界与登录信息保存在程序目录之外。附带 SHA-256 校验文件。
           EOF

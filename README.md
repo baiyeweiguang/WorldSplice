@@ -30,7 +30,7 @@ npm run --prefix WorldAgent/pi build:offline
 npm ci --prefix WorldAgent/skills/reference-to-world --ignore-scripts
 npm ci --prefix WorldEngine
 npm run --prefix WorldEngine desktop:deb
-sudo apt install ./release/worldsplice_0.2.0_amd64.deb
+sudo apt install ./release/worldsplice_0.3.0_amd64.deb
 ```
 
 从应用菜单打开 **WorldSplice**。构建其他版本时，用 `release/` 中实际生成的文件名安装。图片和视频的校准视角采集使用 Playwright Chromium，按需以桌面用户身份运行 `node WorldEngine/node_modules/playwright-core/cli.js install chromium`。
