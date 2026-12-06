@@ -1,4 +1,4 @@
-import { app, vendor, output, executable, runtime } from "./desktop-paths.mjs";
+import { app, vendor, output, executable } from "./desktop-paths.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
@@ -6,8 +6,10 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { Resvg } from "@resvg/resvg-js";
 const require = createRequire(import.meta.url);
-if (process.platform !== "win32" || process.arch !== "x64" || !process.version.startsWith("v24."))
-  throw Error("Requires Windows x64 and Node 24");
+const linux = process.platform === "linux";
+if ((!linux && process.platform !== "win32") || process.arch !== "x64" || !process.version.startsWith("v24."))
+  throw Error("Requires Windows or Ubuntu x64 and Node 24");
+if (process.argv.includes("--deb") && !linux) throw Error("Build the Ubuntu package on Ubuntu x64");
 process.chdir(path.resolve(import.meta.dirname, ".."));
 if (process.env.WORLDSPLICE_TEST_PACKAGE) throw Error("Unset WORLDSPLICE_TEST_PACKAGE when packaging");
 const electron = require("electron");
@@ -30,6 +32,7 @@ fs.writeFileSync(
     version,
     main: "main.cjs",
     description: "WorldSplice workspace",
+    homepage: "https://github.com/baiyeweiguang/WorldSplice",
     author: "WorldSplice",
   }),
 );
@@ -87,14 +90,19 @@ if (process.argv.includes("--dev")) {
       extends: path.resolve("electron-builder.yml"),
       electronVersion: require("electron/package.json").version,
       electronDist: path.resolve("node_modules/electron/dist"),
-      directories: { app: ".", output },
+      directories: { app: ".", output: process.env.WORLDSPLICE_BUILD_OUTPUT || output },
       win: { icon: path.resolve(app, "icon.png") },
+      linux: { executableName: "worldsplice", icon: path.resolve(app, "icon.png"), category: "Development" },
+      afterPack: ({ appOutDir }) => assembleRuntime(path.join(appOutDir, "resources/runtime")),
     },
-    targets: Platform.WINDOWS.createTarget("dir"),
+    targets: linux ? Platform.LINUX.createTarget(process.argv.includes("--deb") ? "deb" : "dir") : Platform.WINDOWS.createTarget("dir"),
     publish: "never",
   });
-  const dest = runtime,
-    pi = "WorldAgent/pi",
+  console.log("Ready", process.env.WORLDSPLICE_BUILD_OUTPUT || executable);
+}
+
+async function assembleRuntime(dest) {
+  const pi = "WorldAgent/pi",
     agent = pi + "/packages/coding-agent",
     skill = "WorldAgent/skills/reference-to-world";
   const include = (f) => copy("../" + f, dest + "/" + f);
@@ -111,7 +119,7 @@ if (process.argv.includes("--dev")) {
       "--",
       "WorldEngine/src",
       "WorldEngine/examples",
-      "WorldEngine/native",
+      "WorldAgent/pi/packages/coding-agent/resources/toolchains",
       "WorldGame",
       "WorldAgent/skills",
     ],
@@ -129,9 +137,24 @@ if (process.argv.includes("--dev")) {
     agent + "/dist/modes/interactive/theme",
     agent + "/dist/modes/interactive/assets",
     agent + "/dist/core/export-html",
+    pi + "/packages/mcp/package.json",
+    pi + "/packages/mcp/dist",
   ])
     include(f);
-  copy(process.execPath, dest + "/node.exe");
+  const node = path.join(dest, linux ? "node" : "node.exe");
+  copy(process.execPath, node);
+  if (linux) {
+    const license = path.join(dest, "NODE-LICENSE.txt");
+    const bundledLicense = path.resolve(path.dirname(process.execPath), "../LICENSE");
+    if (fs.existsSync(bundledLicense)) copy(bundledLicense, license);
+    else {
+      const response = await fetch("https://raw.githubusercontent.com/nodejs/node/" + process.version + "/LICENSE", {
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok) throw Error("Could not retrieve the Node license: " + response.status);
+      fs.writeFileSync(license, await response.text());
+    }
+  }
   copy(vendor + "/node_modules", dest + "/web-extension/node_modules");
   // Preserve installed dependency layout including native, platform-specific optional packages.
   function modules(base, names) {
@@ -152,7 +175,16 @@ if (process.argv.includes("--dev")) {
       }
       if (seen.has(found)) return;
       seen.add(found);
-      copy(found, path.join(dest, base, path.relative(root, found)));
+      const moduleDest = path.join(dest, base, path.relative(root, found));
+      if (name === "@worldsplice/pi-sandbox" || name === "@anthropic-ai/sandbox-runtime") {
+        const entries = name === "@worldsplice/pi-sandbox" ? ["package.json", "dist/index.js", "dist/protocol.js", "dist/worker.js"] : ["package.json", "dist"];
+        for (const entry of entries) copy(path.join(found, entry), path.join(moduleDest, entry));
+        if (name === "@anthropic-ai/sandbox-runtime") {
+          const helper = linux ? "vendor/seccomp/x64/apply-seccomp" : "vendor/srt-win/x64/srt-win.exe";
+          for (const entry of ["LICENSE", "UPSTREAM.json", helper]) copy(path.join(found, entry), path.join(moduleDest, entry));
+          if (linux) fs.chmodSync(path.join(moduleDest, helper), 0o755);
+        }
+      } else copy(found, moduleDest);
       const pkg = require(path.join(found, "package.json"));
       for (const child of Object.keys({ ...pkg.dependencies, ...pkg.optionalDependencies }))
         visit(found, child, child in (pkg.optionalDependencies ?? {}));
@@ -165,9 +197,9 @@ if (process.argv.includes("--dev")) {
     "playwright-core",
     "typescript",
   ]);
-  modules(pi, ["jiti", "typescript", "@silvia-odwyer/photon-node"]);
+  modules(pi, ["@worldsplice/pi-sandbox", "jiti", "typescript", "@silvia-odwyer/photon-node", "cross-spawn"]);
   modules(skill, Object.keys(require("../../" + skill + "/package.json").dependencies));
-  execFileSync(path.resolve(dest, "node.exe"), [
+  execFileSync(node, [
     path.resolve(dest, "WorldEngine/src/cli/world.ts"),
     "init",
     "--id",
@@ -177,5 +209,4 @@ if (process.argv.includes("--dev")) {
     "--template",
     "falling-ball",
   ]);
-  console.log("Ready", executable);
 }

@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 app.setName("WorldSplice");
 const dev = !app.isPackaged;
 const resources = dev ? resolve(__dirname, "../../..") : join(process.resourcesPath, "runtime");
-const node = dev ? process.env.WORLDSPLICE_DEV_NODE! : join(resources, "node.exe");
+const node = dev ? process.env.WORLDSPLICE_DEV_NODE! : join(resources, process.platform === "win32" ? "node.exe" : "node");
 // Pi RPC starts node by name, including on the home page before the workspace host exists.
 process.env.PATH = dirname(node) + delimiter + (process.env.PATH ?? "");
 const legacy = app.getPath("userData");
@@ -378,7 +378,19 @@ async function quit() {
   closed = true;
   app.quit();
 }
-if (!app.requestSingleInstanceLock()) app.quit();
+if (process.platform === "win32" && process.argv.includes("--setup-sandbox")) {
+  void app.whenReady().then(async () => {
+    try {
+      const cli = join(resources, "WorldAgent/pi/node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js");
+      await promisify(execFile)(node, [cli, "windows-install", "--skip-profile-grant"], { windowsHide: true });
+      await dialog.showMessageBox({ type: "info", message: "WorldSplice 沙箱已配置。" });
+      app.exit(0);
+    } catch (error) {
+      dialog.showErrorBox("沙箱配置失败", error instanceof Error ? error.message : String(error));
+      app.exit(1);
+    }
+  });
+} else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => focus(main));
   app.on("before-quit", (e) => {

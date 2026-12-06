@@ -12,6 +12,7 @@ node_modules/
 docs/
 *.md
 !/README.md
+!/WorldAgent/pi/packages/sandbox/vendor/sandbox-runtime/README.md
 !/WorldAgent/skills/*/SKILL.md
 *.mdx
 *.rst

@@ -14,6 +14,7 @@ import { decodeLiveFrame, LIVE_FORMAT } from "../src/live-gbuffer.ts";
 import { LIVE_CHANNELS } from "../src/capture-channels.ts";
 import { agentApi } from "../src/browser/build/vite-host.ts";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
 import { PLANES } from "../src/gbuffer.ts";
 import {localAlayaPeer} from "./helpers/alaya-peer.mjs";
 import {toAlayaPixels} from "../src/renderer/alaya-encoder.mjs";
@@ -45,7 +46,7 @@ let browser,subscriber;
 try {
   await server.listen();
   const url=server.resolvedUrls.local[0], api=url+"api/worlds/falling-ball/";
-  browser=await chromium.launch({channel:"msedge",args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  browser=await chromium.launch({channel:defaultCaptureBrowser,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   const page=await browser.newPage({viewport:{width:960,height:540}});
   page.on("console",m=>{if(m.type()==="error")console.error(m.text());});
   page.on("pageerror",e=>console.error(e.message));

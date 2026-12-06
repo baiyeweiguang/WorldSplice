@@ -26,6 +26,7 @@ export function launch(
         cwd: engine,
         stdio: ["ignore", fd, fd, "ipc"],
         windowsHide: true,
+        detached: process.platform === "linux",
         env: {
           ...env,
           PATH: dirname(node) + delimiter + process.env.PATH,
@@ -90,13 +91,18 @@ export function launch(
       if (ended) return;
       if (child.connected) child.send({ type: "shutdown" });
       const timer = setTimeout(() => {
-        if (child.pid && !ended)
+        if (!child.pid || ended) return;
+        if (process.platform === "linux") {
+          try { process.kill(-child.pid, "SIGKILL"); }
+          catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") child.kill("SIGKILL"); }
+        } else {
           execFile(
             join(process.env.SystemRoot!, "System32/taskkill.exe"),
             ["/PID", String(child.pid), "/T", "/F"],
             { windowsHide: true },
             () => child.kill(),
           );
+        }
       }, 7000);
       await exit.promise;
       clearTimeout(timer);

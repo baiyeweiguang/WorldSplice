@@ -14,7 +14,30 @@
 2. 右键 ZIP，选择 **全部解压**，放到一个你有写入权限的新文件夹。保留解压后的完整目录。
 3. 双击 **`WorldSplice.exe`**。想先看看效果，点首页的 **打开示例** 就能试玩落球场景，无需登录。
 
+使用 WorldAgent 编辑前，在解压目录打开 PowerShell，运行一次 `.\WorldSplice.exe --setup-sandbox` 并确认系统授权。官方 SRT 安装器会创建沙箱账户和出站网络过滤规则。配置完成后照常双击应用。已有世界在首次编辑时自动准备本地工具环境。
+
 适用于 Windows x64，随包提供 Pi、Node.js 和世界编辑所需的 Python 工具。当前版本未签名，请从本仓库的 Releases 下载。发布页附有 `.sha256` 校验文件。
+
+<details>
+<summary>Ubuntu 24.04 Desktop（amd64）从源码构建</summary>
+
+Linux 桌面版目前处于实机验证阶段。在 Ubuntu 上准备好 Node.js 24 和 npm，从仓库根目录运行以下命令。
+
+```bash
+sudo apt install git build-essential bubblewrap socat ripgrep python3-venv python3-pil
+npm ci --prefix WorldAgent/pi --ignore-scripts
+npm run --prefix WorldAgent/pi build:offline
+npm ci --prefix WorldAgent/skills/reference-to-world --ignore-scripts
+npm ci --prefix WorldEngine
+npm run --prefix WorldEngine desktop:deb
+sudo apt install ./release/worldsplice_0.2.0_amd64.deb
+```
+
+从应用菜单打开 **WorldSplice**。构建其他版本时，用 `release/` 中实际生成的文件名安装。图片和视频的校准视角采集使用 Playwright Chromium，按需以桌面用户身份运行 `node WorldEngine/node_modules/playwright-core/cli.js install chromium`。
+
+Pi 的文件工具、Bash 和建模脚本通过 Anthropic Sandbox Runtime 和 bubblewrap 执行。应用使用自己的 AppArmor 配置；工作区初始化遇到系统策略限制时，具体原因会写进 `~/.worldsplice/desktop.log`。在已经允许当前进程创建受限用户命名空间的开发环境中，可用 `node --test WorldAgent/pi/packages/sandbox/test/world-isolation.mjs` 单独检查世界之间的隔离。
+
+</details>
 
 ## 登录模型
 
@@ -46,6 +69,6 @@
 
 ## 保存与更新
 
-世界源码、资产和修订保存在你选择的世界文件夹里，备份时请复制整个文件夹。最近记录和模型登录信息保存在当前 Windows 用户的 `%USERPROFILE%\.worldsplice\` 下。分享世界时请保留自己的登录信息，只分享世界文件夹。世界包含可执行代码，请只打开可信来源的项目。
+世界源码、资产和修订保存在你选择的世界文件夹里，备份时请复制整个文件夹。最近记录和模型登录信息保存在当前用户的 `.worldsplice` 目录，Windows 对应 `%USERPROFILE%\.worldsplice\`，Ubuntu 对应 `~/.worldsplice/`。分享世界时请保留自己的登录信息，只分享世界文件夹。世界包含可执行代码，请只打开可信来源的项目。
 
 更新时先退出 WorldSplice，把新版解压到新的程序文件夹，再从首页打开原来的世界。建议把世界保存在程序文件夹之外，方便单独备份和更新。

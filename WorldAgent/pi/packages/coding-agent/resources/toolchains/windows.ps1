@@ -21,7 +21,8 @@ function Get-WorldArchives([string]$cache, [switch]$Bundled) {
 
 # Install immutable host-owned runtimes. Only the host fetches pinned archives.
 function Install-WorldToolchain($project, $bin) {
-  $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+  $node = $env:WS_NODE
+  if (!$node) { throw 'Missing host Node executable' }
   $version = & $node -p 'process.versions.node'
   if ($version -notmatch '^24\.\d+\.\d+$' -or (& $node -p 'process.arch') -ne 'x64') { throw 'Expected x64 Node 24' }
   $key = "node-$version-python-3.13.12-pillow-12.2.0-v1"
@@ -42,7 +43,15 @@ function Install-WorldToolchain($project, $bin) {
     [IO.File]::WriteAllText("$stage\python\sitecustomize.py", "import os, sys`nsys.path.append(os.environ['WORLDSPLICE_PYTHON_PACKAGES'])`nif sys.argv and sys.argv[0]: sys.path.append(os.path.dirname(os.path.abspath(sys.argv[0])))`n")
     Copy-Item -LiteralPath $node -Destination "$stage\node.exe"
     [IO.File]::WriteAllText("$stage\ready", $key)
-    try { [IO.Directory]::Move($stage,$homePath) } catch [IO.IOException] { if (!(Test-Path -LiteralPath "$homePath\ready")) { throw } }
+    for ($attempt = 1; ; $attempt++) {
+      try { [IO.Directory]::Move($stage, $homePath); break }
+      catch [IO.IOException], [UnauthorizedAccessException] {
+        if (Test-Path -LiteralPath "$homePath\ready") { break }
+        if ($attempt -ge 8) { throw }
+        # A newly copied executable can still have a transient OS file handle.
+        Start-Sleep -Milliseconds (100 * $attempt)
+      }
+    }
   } finally {
     if (Test-Path -LiteralPath $stage) {
       $actual = (Resolve-Path -LiteralPath $stage).Path

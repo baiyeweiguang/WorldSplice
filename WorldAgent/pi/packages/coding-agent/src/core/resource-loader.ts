@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { detectCapabilities, getTerminalColorMode, type TerminalColorMode } from "@earendil-works/pi-tui";
 import chalk from "chalk";
@@ -274,6 +274,21 @@ export function loadProjectContextFiles(options: {
 	// 网页会话只把当前世界目录的说明与约定载入项目上下文。
 	if (process.env.WORLDSPLICE_WORKSPACE) {
 		return ["WORLD.md", "AGENTS.md"].flatMap((name) => {
+			if (process.platform === "linux") {
+				// Startup context is read by the host before the first sandboxed tool call.
+				const path = join(resolvedCwd, name);
+				let fd: number | undefined;
+				try {
+					fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+					const info = fstatSync(fd);
+					return info.isFile() && info.nlink === 1 ? [{ path, content: stripBom(readFileSync(fd, "utf8")) }] : [];
+				} catch (error) {
+					if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+					return [];
+				} finally {
+					if (fd !== undefined) closeSync(fd);
+				}
+			}
 			const file = loadContextFileFromDir(resolvedCwd, [name]);
 			return file ? [file] : [];
 		});

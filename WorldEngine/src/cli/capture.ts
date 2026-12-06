@@ -10,7 +10,7 @@ import { TICK_RATE, worldSchema } from "../world/state.ts";
 import { createSequenceDirectory, positiveInteger, required, runCli, sha256, workspacePath, writeJson } from "./files.ts";
 import { readWorldInput, worldInput } from "./world-input.ts";
 
-import { withWorldPage } from "./world-page.ts";
+import { defaultCaptureBrowser, withWorldPage } from "./world-page.ts";
 
 function motionNpy(bytes:Buffer,{width,height}:Dimensions){
   const description=`{'descr': '<f4', 'fortran_order': False, 'shape': (${height}, ${width}, 2), }`;
@@ -39,7 +39,7 @@ runCli(async () => {
     fps: { type: "string" },
     width: { type: "string" },
     height: { type: "string" },
-    browser: { type: "string", default: process.platform === "win32" ? "msedge" : "chromium" },
+    browser: { type: "string", default: defaultCaptureBrowser },
     images: { type: "boolean", default: false },
     channels: { type: "string" },
     profile: { type: "string" },

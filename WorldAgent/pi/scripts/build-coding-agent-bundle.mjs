@@ -17,6 +17,7 @@ const banner = {
 };
 const typescriptApi = ["typescript/unstable/ast", "typescript/unstable/async"];
 const allowedExternalPackages = new Set([
+	"@worldsplice/pi-sandbox",
 	...typescriptApi,
 	"@silvia-odwyer/photon-node",
 	"jiti",
@@ -83,7 +84,7 @@ function commonBuildOptions() {
 		banner,
 		bundle: true,
 		define: { PI_BUNDLED_NODE: "true" },
-		external: ["@silvia-odwyer/photon-node", ...typescriptApi],
+		external: ["@worldsplice/pi-sandbox", "@silvia-odwyer/photon-node", ...typescriptApi],
 		format: "esm",
 		legalComments: "none",
 		logLevel: "warning",

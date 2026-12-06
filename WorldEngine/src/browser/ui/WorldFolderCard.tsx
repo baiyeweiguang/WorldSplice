@@ -5,6 +5,7 @@ import "./world-folder.css";
 declare global {
   interface Window {
     worldFolder?: {
+      separator: string;
       choose(): Promise<{ path?: string; error?: string }>;
       begin(parent: string, name: string): Promise<string | undefined>;
     };
@@ -23,7 +24,8 @@ export function WorldFolderCard() {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const invalid = name ? folderError(name) : "";
-  const path = parent && name && !invalid ? parent.replace(/[\\/]$/, "") + "\\" + name : "";
+  const separator = window.worldFolder?.separator ?? "/";
+  const path = parent && name && !invalid ? (parent.endsWith(separator) ? parent : parent + separator) + name : "";
   const close = () => ref.current?.close();
   async function choose() {
     setBusy(true);

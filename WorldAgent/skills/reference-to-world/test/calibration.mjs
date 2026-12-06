@@ -7,7 +7,7 @@ import { Matrix4, Vector3 } from "three";
 import { calibration, readJson } from "../scripts/observation.mjs";
 import { compareFrame } from "../scripts/compare.mjs";
 import { makeCalibratedCamera } from "../../../../WorldEngine/src/calibrated-camera.ts";
-import { withWorldPage } from "../../../../WorldEngine/src/cli/world-page.ts";
+import { defaultCaptureBrowser, withWorldPage } from "../../../../WorldEngine/src/cli/world-page.ts";
 import { seedGame } from "../../../../WorldEngine/src/cli/seed-game.ts";
 
 const size = { width: 101, height: 75 };
@@ -62,7 +62,7 @@ export default {mount(api){
     "world-seed.json",
   );
   const state = await seedGame(dir, { ...seed, entities: [] });
-  await withWorldPage(state.worldId, dir, "msedge", async (page) => {
+  await withWorldPage(state.worldId, dir, defaultCaptureBrowser, async (page) => {
     const { before, after, result, initial, final } = await page.evaluate(
       async ({ state, size, c }) => {
         const session = window.worldCapture;

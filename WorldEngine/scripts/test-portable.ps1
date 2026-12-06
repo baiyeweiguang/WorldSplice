@@ -19,7 +19,7 @@ New-Item -Type Directory -Path $folder | Out-Null
 $env:WORLDSPLICE_TEST_PACKAGE=$folder
 try {
   [IO.Compression.ZipFile]::ExtractToDirectory($Zip,$folder)
-  . (Join-Path $PSScriptRoot '..\native\toolchain.ps1')
+  . (Join-Path $PSScriptRoot '..\..\WorldAgent\pi\packages\coding-agent\resources\toolchains\windows.ps1')
   Get-WorldArchives (Join-Path $folder 'resources\runtime\toolchain') -Bundled | Out-Null
   node (Join-Path $PSScriptRoot '..\test\desktop-login.mjs')
   if ($LASTEXITCODE) { throw 'Portable login test failed' }

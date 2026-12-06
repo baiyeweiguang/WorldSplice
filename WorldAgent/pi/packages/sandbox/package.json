@@ -1,0 +1,21 @@
+{
+  "name": "@worldsplice/pi-sandbox",
+  "version": "1.6.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node scripts/verify-vendor.mjs && npm run build --prefix vendor/sandbox-runtime && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "file:vendor/sandbox-runtime"
+  }
+}

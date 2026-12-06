@@ -31,12 +31,15 @@ const server = createServer(async (req, res) => {
   }
   let raw = "";
   for await (const buf of req) raw += buf;
-  const { model } = JSON.parse(raw);
+  const { model, messages } = JSON.parse(raw);
+  const writeProof = messages.at(-1)?.role === "user" && JSON.stringify(messages.at(-1).content).includes("sandbox-proof");
   const content = ++count === 1 ? JSON.stringify(brief) : "已收到庭院设计";
   res.setHeader("Content-Type", "text/event-stream");
   for (const [delta, finish_reason] of [
-    [{ role: "assistant", content }, null],
-    [{}, "stop"],
+    [writeProof ? { role: "assistant", tool_calls: [{ index: 0, id: "write-proof", type: "function", function: {
+      name: "write", arguments: JSON.stringify({ path: "output/chat-proof.txt", content: "chat" }),
+    } }] } : { role: "assistant", content }, null],
+    [{}, writeProof ? "tool_calls" : "stop"],
   ]) {
     res.write(
       "data: " +
@@ -61,7 +64,7 @@ for (const k of Object.keys(env))
 Object.assign(env, {
   WORLDSPLICE_HOME: user,
   NO_PROXY: "localhost,127.0.0.1",
-  PATH: join(env.SystemRoot, "System32") + ";" + env.SystemRoot,
+  PATH: process.platform === "win32" ? join(env.SystemRoot, "System32") + ";" + env.SystemRoot : "/usr/bin:/bin",
 });
 const app = await _electron.launch({
   executablePath: executable,
@@ -85,7 +88,7 @@ try {
   );
   await page.locator("#create-submit").click();
   const result = await (await resp).json();
-  if(!result.id) console.error((await readFile(join(user,"desktop.log"),"utf8")).slice(-3000));
+  if (!result.id) console.error((await readFile(join(user, "desktop.log"), "utf8")).slice(-3000));
   assert.equal(result.id, "garden", JSON.stringify(result));
   const world = join(parent, "garden");
   assert.match(await readFile(join(world, "WORLD.md"), "utf8"), /石桥庭院/);
@@ -94,6 +97,33 @@ try {
   const recent = JSON.parse(await readFile(join(user, "recent-worlds.json"), "utf8"));
   assert.equal(recent.worlds[0].toLowerCase(), world.toLowerCase());
   console.log("Created first world with bundled toolchain and recorded it in recent worlds.");
+  if (process.env.DESKTOP_TEST_SANDBOX) {
+    async function checkOutput(name, expected) {
+      const deadline = Date.now() + 60_000;
+      while (Date.now() < deadline) {
+        const value = await readFile(join(world, "output", name), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "";
+        });
+        if (value.trim() === expected) return;
+        await page.waitForTimeout(250);
+      }
+      throw Error("Missing sandbox output " + name);
+    }
+    await page.locator("#agent-input").fill("sandbox-proof");
+    await page.locator("#agent-send").click();
+    await checkOutput("chat-proof.txt", "chat");
+    console.log("Chat invoked the sandboxed Pi write tool.");
+    await page.locator("#agent-toggle").click();
+    await page.waitForFunction(() => document.querySelector("#terminal-status")?.textContent === "Pi 终端已连接", undefined, { timeout: 60_000 });
+    await page.waitForTimeout(3500);
+    await page.locator(".xterm-helper-textarea").focus();
+    const shellProof = process.platform === "win32" ? "Set-Content output/terminal-proof.txt terminal" : "echo terminal > output/terminal-proof.txt";
+    await page.keyboard.type("!" + shellProof, { delay: 25 });
+    await page.keyboard.press("Enter");
+    await checkOutput("terminal-proof.txt", "terminal");
+    console.log("The interactive Pi terminal executed a sandboxed shell command.");
+  }
 } finally {
   const ended = once(app.process(), "exit", { signal: AbortSignal.timeout(18000) });
   await app.evaluate(({ app, dialog }) => {

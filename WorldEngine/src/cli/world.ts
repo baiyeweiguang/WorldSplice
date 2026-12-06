@@ -66,8 +66,8 @@ async function onlinePatch(workspace: string, patch: Patch) {
 
 /** Run an offline checkpoint through the same browser session used for interactive play. */
 async function stepWorld(world: WorldState, ticks: number, path: string): Promise<WorldState> {
-  const { withWorldPage } = await import("./world-page.ts");
-  const result = await withWorldPage(world.worldId, path, process.platform === "win32" ? "msedge" : "chromium", async page => {
+  const { defaultCaptureBrowser, withWorldPage } = await import("./world-page.ts");
+  const result = await withWorldPage(world.worldId, path, defaultCaptureBrowser, async page => {
     await page.evaluate(data => window.worldCapture!.initialize(JSON.parse(data), { width: 320, height: 180 }), JSON.stringify(world));
     return page.evaluate(n => window.worldCapture!.advance(n), ticks);
   });

@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $env:PSModulePath = Join-Path $PSHOME 'Modules'
 $engine = Split-Path $PSScriptRoot
 $release = Join-Path (Split-Path $engine) 'release'
+if ($env:WORLDSPLICE_BUILD_OUTPUT) { $release = $env:WORLDSPLICE_BUILD_OUTPUT }
 $app = Join-Path $release 'win-unpacked'
 $runtime = Join-Path $app 'resources\runtime'
 $version = (Get-Content -Raw -LiteralPath (Join-Path $engine 'package.json') | ConvertFrom-Json).version
@@ -10,7 +11,7 @@ if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
 foreach ($file in 'WorldSplice.exe','resources\app.asar','resources\runtime\node.exe','resources\runtime\sample\WORLD.md') {
   if (!(Test-Path -LiteralPath (Join-Path $app $file) -PathType Leaf)) { throw "Missing $file" }
 }
-. (Join-Path $engine 'native\toolchain.ps1')
+. (Join-Path $engine '..\WorldAgent\pi\packages\coding-agent\resources\toolchains\windows.ps1')
 $cache = if ($env:WORLDSPLICE_RUNTIME_CACHE) { $env:WORLDSPLICE_RUNTIME_CACHE } else { Join-Path $engine '.cache\archives' }
 $dest = Join-Path $runtime 'toolchain'
 New-Item -ItemType Directory -Path $cache,$dest -Force | Out-Null

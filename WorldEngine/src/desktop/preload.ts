@@ -22,6 +22,7 @@ if (
   (location.protocol === "http:" && location.hostname === "127.0.0.1")
 )
   contextBridge.exposeInMainWorld("worldFolder", {
+    separator: process.platform === "win32" ? "\\" : "/",
     choose: () => ipcRenderer.invoke("folder:choose"),
     begin: (parent: string, name: string) => ipcRenderer.invoke("folder:begin", parent, name),
   });

@@ -4,41 +4,24 @@ import { createEventBus } from "../../core/event-bus.ts";
 import { DefaultResourceLoader } from "../../core/resource-loader.ts";
 import { createAgentSession } from "../../core/sdk.ts";
 import { SessionManager } from "../../core/session-manager.ts";
-import { createToolDefinition } from "../../core/tools/index.ts";
-import { createWorkspaceOperations } from "../../core/tools/workspace-operations.ts";
+import { prepareWorldTools } from "../../core/world-workspace/toolchain.ts";
+import { dirname } from "node:path";
+import { createWorkspaceOperations, workspaceShell } from "../../core/tools/workspace-operations.ts";
 import worldMemory from "../world-memory/index.ts";
 import worldInit from "./index.ts";
 import { CHAT_OPENING_PROMPT } from "./prompt.ts";
 
-/** Create the snapshot and hand the opening prompt to the browser's chat session. */
-export function prepareWorldForChat(cwd: string, description: string, sessions: string, signal: AbortSignal) {
-	return runInitCommand(cwd, description, sessions, signal);
+export interface WorldSessionHost { project: string; resources: string }
+export function prepareWorldForChat(cwd: string, description: string, sessions: string, signal: AbortSignal, host?: WorldSessionHost) {
+	return runInitCommand(cwd, description, sessions, signal, "chat", host);
 }
-
-/** Initialize and author a complete world for callers without a browser chat. */
-export async function initializeWorldSession(
-	cwd: string,
-	description: string,
-	runner: string,
-	sessions: string,
-	capabilities: string,
-	signal: AbortSignal,
-	opening: "terminal" | "chat" = "terminal",
-) {
-	if (opening === "chat") return prepareWorldForChat(cwd, description, sessions, signal);
-	return runInitCommand(cwd, description, sessions, signal, { runner, capabilities });
+export function initializeWorldSession(cwd: string, description: string, host: WorldSessionHost, sessions: string, signal: AbortSignal) {
+	return runInitCommand(cwd, description, sessions, signal, "terminal", host);
 }
-
-async function runInitCommand(
-	cwd: string,
-	description: string,
-	sessions: string,
-	signal: AbortSignal,
-	authoring?: { runner: string; capabilities: string },
-) {
-	const tools = ["read", "write", "edit", "powershell"] as const;
-	const ops = authoring && createWorkspaceOperations(cwd, authoring.runner);
-	const opening = authoring ? "terminal" : "chat";
+async function runInitCommand(cwd: string, description: string, sessions: string, signal: AbortSignal, opening: "chat" | "terminal", host?: WorldSessionHost) {
+	const tools = ["read", "write", "edit", workspaceShell];
+	const ops = host && createWorkspaceOperations(cwd, host.project, host.resources);
+	const prepare = host && (() => prepareWorldTools(host.project, host.resources, cwd, dirname(sessions), signal));
 	const eventBus = createEventBus();
 	const loader = new DefaultResourceLoader({
 		cwd,
@@ -46,8 +29,8 @@ async function runInitCommand(
 		eventBus,
 		extensionFactories: [
 			(pi) => {
-				worldInit(pi, opening);
-				if (authoring) worldMemory(pi, true);
+				worldInit(pi, opening, prepare);
+				if (opening === "terminal") worldMemory(pi, true);
 			},
 		],
 		noExtensions: true,
@@ -55,24 +38,14 @@ async function runInitCommand(
 		noContextFiles: true,
 		noPromptTemplates: true,
 		noThemes: true,
-		appendSystemPrompt: authoring ? [authoring.capabilities] : [],
 	});
 	await loader.reload();
 	const { session } = await createAgentSession({
 		cwd,
 		resourceLoader: loader,
 		sessionManager: SessionManager.create(cwd, sessions),
-		tools: ops ? [...tools] : [],
-		customTools: ops
-			? tools.map((name) =>
-					createToolDefinition(name, cwd, {
-						read: { operations: ops.read },
-						write: { operations: ops.write },
-						edit: { operations: ops.edit },
-						powershell: { operations: ops.shell, exposeSessionEnvironment: false },
-					}),
-				)
-			: [],
+		tools: opening === "terminal" ? tools : [],
+		workspaceOps: ops,
 	});
 	const done = Promise.withResolvers<{ id: string; summary: string }>();
 	void done.promise.catch(() => {});

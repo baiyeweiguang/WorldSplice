@@ -6,11 +6,10 @@ import { TextDecoder } from "util";
 import { processImage } from "../../utils/image-process.ts";
 import { detectSupportedImageMimeType, detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
-import { resolveReadPathAsync } from "./path-utils.ts";
+import { resolveReadPathAsync, resolveToCwd } from "./path-utils.ts";
 import { readRenderers } from "./renderers/read.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
-import { workspaceOperations } from "./workspace-operations.ts";
 
 const readSchema = Type.Object({
 	path: Type.String({ description: "Path to the file to read (relative or absolute)" }),
@@ -233,7 +232,7 @@ export function createReadToolDefinition(
 ): ToolDefinition<typeof readSchema, ReadToolDetails | undefined> {
 	const autoResizeImages = options?.autoResizeImages ?? true;
 	const fallbackResizeOptions = options?.resizeOptions;
-	const workspaceRead: ReadOperations | undefined = workspaceOperations()?.read;
+	const ops = options?.operations ?? defaultReadOperations;
 	return {
 		name: "read",
 		label: "read",
@@ -265,13 +264,14 @@ export function createReadToolDefinition(
 
 					(async () => {
 						try {
-							const absolutePath = await resolveReadPathAsync(path, ctx?.cwd || cwd);
-							const ops = workspaceRead ?? options?.operations ?? defaultReadOperations;
+							const absolutePath = options?.operations && process.platform === "linux"
+								? resolveToCwd(path, ctx?.cwd || cwd)
+								: await resolveReadPathAsync(path, ctx?.cwd || cwd);
 							if (aborted) return;
 							// Check if file exists and is readable.
 							await ops.access(absolutePath);
 							if (aborted) return;
-							const bytes = workspaceRead ? await ops.readFile(absolutePath) : undefined;
+							const bytes = options?.operations && !ops.createReadStream && !ops.detectImageMimeType ? await ops.readFile(absolutePath) : undefined;
 							const mimeType = bytes ? detectSupportedImageMimeType(bytes) : await ops.detectImageMimeType?.(absolutePath);
 							let content: (TextContent | ImageContent)[];
 							let details: ReadToolDetails | undefined;

@@ -11,6 +11,7 @@ import { createWorldToolDefinitions } from "../../WorldAgent/pi/packages/coding-
 import { agentApi } from "../src/browser/build/vite-host.ts";
 import { decodeLiveFrame } from "../src/live-gbuffer.ts";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
 import { seedGame } from "../src/cli/seed-game.ts";
 import { buildWorldModules } from "../src/world/module-build.ts";
 import { WorldPublisher } from "../src/world/publisher.ts";
@@ -49,7 +50,7 @@ const url = server.resolvedUrls.local[0];
 const api=url+"api/worlds/"+worldId+"/";
 let subscriber,browser;
 try {
-  browser=await chromium.launch({channel:"msedge",args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  browser=await chromium.launch({channel:defaultCaptureBrowser,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   const page=await browser.newPage();
   page.on("pageerror",e=>console.error(e.message));
   let publishers=0;

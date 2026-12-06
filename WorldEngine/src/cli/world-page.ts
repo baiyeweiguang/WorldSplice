@@ -10,6 +10,7 @@ import { browserDeps } from "../browser/build/browser-deps.ts";
 import { worldAssetRoot } from "./world-input.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+export const defaultCaptureBrowser = process.platform === "win32" ? "msedge" : "chromium";
 
 /** The CLI serves the released asset bytes to the same isolated session used for online worlds. */
 export async function withWorldPage<T>(worldId:string,path:string,channel:string,work:(page:Page)=>Promise<T>):Promise<T> {

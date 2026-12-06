@@ -14,7 +14,6 @@ import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
-import { workspaceOperations } from "./workspace-operations.ts";
 
 const replaceEditSchema = Type.Object(
 	{
@@ -141,7 +140,7 @@ export function createEditToolDefinition(
 	options?: EditToolOptions,
 ): ToolDefinition<typeof editSchema, EditToolDetails | undefined, EditRenderState> {
 	// 网页会话的读取与写回都使用同一个工作区内的隔离文件接口。
-	const ops = workspaceOperations()?.edit ?? options?.operations ?? defaultEditOperations;
+	const ops = options?.operations ?? defaultEditOperations;
 	return {
 		name: "edit",
 		label: "edit",

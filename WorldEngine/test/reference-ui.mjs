@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
 import { referencePrompt } from "../src/server/reference-request.ts";
 import { userText } from "../src/server/pi-chat.ts";
 
@@ -27,7 +28,7 @@ const server = await createServer({
 });
 try {
   await server.listen();
-  const browser = await chromium.launch({ channel: "msedge" });
+  const browser = await chromium.launch({ channel: defaultCaptureBrowser });
   try {
     const page = await browser.newPage();
     await page.routeWebSocket("**/chat/memory", (socket) =>

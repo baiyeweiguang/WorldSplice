@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { agentApi } from "../src/browser/build/vite-host.ts";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
 import { queueWorldMemory } from "../../WorldAgent/pi/packages/coding-agent/dist/extensions/world-memory/update.js";
 import { inspectMemory } from "../../WorldAgent/pi/packages/coding-agent/dist/extensions/world-memory/store.js";
 import { emptyMemory } from "../../WorldAgent/pi/packages/coding-agent/dist/extensions/world-memory/document.js";
@@ -39,7 +40,7 @@ const server = await createServer({
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ channel: "msedge" });
+  browser = await chromium.launch({ channel: defaultCaptureBrowser });
   const page = await browser.newPage();
   await page.route("**/chat/status", (route) =>
     route.fulfill({

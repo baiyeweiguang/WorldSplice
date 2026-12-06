@@ -22,7 +22,7 @@ if (env.WORLDSPLICE_TEST_PACKAGE) {
   for (const key of Object.keys(env))
     if (key.toLowerCase() === "path" || (key.startsWith("WORLDSPLICE_") && key !== "WORLDSPLICE_HOME"))
       delete env[key];
-  env.PATH = join(env.SystemRoot, "System32") + ";" + env.SystemRoot;
+  env.PATH = process.platform === "win32" ? join(env.SystemRoot, "System32") + ";" + env.SystemRoot : "/usr/bin:/bin";
 }
 const app = await _electron.launch({
   executablePath: executable,

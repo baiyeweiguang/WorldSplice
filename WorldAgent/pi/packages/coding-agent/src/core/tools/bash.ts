@@ -17,7 +17,6 @@ import { OutputAccumulator } from "./output-accumulator.ts";
 import { BASH_UPDATE_THROTTLE_MS, createShellRenderers } from "./renderers/bash.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult } from "./truncate.ts";
-import { workspaceOperations } from "./workspace-operations.ts";
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
 /** Output limit of `structuredContent.output`, which programmatic callers such as codemode scripts receive. */
@@ -276,11 +275,10 @@ export function createShellToolDefinition(
 ): ToolDefinition<typeof bashSchema, BashToolDetails | undefined, BashRenderState> {
 	// 网页会话优先由工作区执行器运行命令，独立会话可使用调用方配置。
 	const ops =
-		workspaceOperations()?.shell ??
 		options?.operations ??
 		createLocalBashOperations({ shellPath: options?.shellPath });
 	const commandPrefix = options?.commandPrefix;
-	const exposeSessionEnvironment = options?.exposeSessionEnvironment ?? true;
+	const exposeSessionEnvironment = options?.exposeSessionEnvironment ?? !(process.platform === "linux" && process.env.WORLDSPLICE_WORKSPACE);
 	const spawnHook = options?.spawnHook;
 	return {
 		name: config.name,

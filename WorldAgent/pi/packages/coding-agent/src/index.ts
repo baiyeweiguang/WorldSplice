@@ -503,3 +503,6 @@ export { getPowerShellConfig, getShellConfig } from "./utils/shell.ts";
 
 export { createLoginServices } from "./core/auth-services.ts";
 export { defaultModelPerProvider } from "./core/model-resolver.ts";
+
+export { createWorldWorkspace } from "./extensions/world-init/create.ts";
+export { prepareWorldTools } from "./core/world-workspace/toolchain.ts";

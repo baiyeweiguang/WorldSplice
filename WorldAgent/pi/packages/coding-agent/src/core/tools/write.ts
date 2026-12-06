@@ -6,7 +6,6 @@ import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { writeRenderers } from "./renderers/write.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
-import { workspaceOperations } from "./workspace-operations.ts";
 
 const writeSchema = Type.Object({
 	path: Type.String({ description: "Path to the file to write (relative or absolute)" }),
@@ -46,7 +45,7 @@ export function createWriteToolDefinition(
 	options?: WriteToolOptions,
 ): ToolDefinition<typeof writeSchema, undefined> {
 	// 网页会话的目录创建和文件写入都交给工作区执行器。
-	const ops = workspaceOperations()?.write ?? options?.operations ?? defaultWriteOperations;
+	const ops = options?.operations ?? defaultWriteOperations;
 	return {
 		name: "write",
 		label: "write",

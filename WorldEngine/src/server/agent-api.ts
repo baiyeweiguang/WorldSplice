@@ -1,7 +1,6 @@
 import { referencePreview } from "../../../WorldAgent/skills/web-reference-research/scripts/store.ts";
 import { providerLogins } from "./provider-login.ts";
 import { modelCard, parseChoice } from "./models.ts";
-import { grantSharedModules } from "./pi-launch.ts";
 import { attachMemoryNotice } from "./memory-notice.ts";
 import {loadRenderProfile,previewCapture} from "../renderer/render-profile.ts";
 import {AlayaSession} from "../renderer/alaya-session.ts";
@@ -31,7 +30,7 @@ import { createPiChat, userText } from "./pi-chat.ts";
 import { createPiTerminal } from "./pi-terminal.ts";
 import { referencePrompt } from "./reference-request.ts";
 import { referenceJobs } from "./reference-jobs.ts";
-import { createWorld, setupTools } from "./create-workspace.ts";
+import { createWorld, prepareWorldAgent } from "./create-workspace.ts";
 import { watchWorld } from "./watch-world.ts";
 const creationInput = z.strictObject({reference:z.uuid().optional(),description:z.string().trim().min(1).max(16000)});
 
@@ -126,20 +125,21 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
   let creating = false;
   const shutdown = new AbortController();
   const setups = new Set<Promise<unknown>>();
+  const preparedWorkspaces = new Set<string>();
   function track<T>(task:Promise<T>) {
     setups.add(task);
     return task.finally(()=>setups.delete(task));
   }
   function needsSetup(workspace:string){
-    return Boolean(process.env.WORLDSPLICE_RESOURCES) && (
-      !existsSync(join(worldRecords(project,workspace),"runtime.txt")) ||
-      !existsSync(join(workspace,".world-env")) ||
-      !existsSync(join(project,"harness-data/bin/WorkspaceRunner.exe")));
+    return !preparedWorkspaces.has(workspace);
   }
   async function prepareTools(workspace:string){
     if(needsSetup(workspace)) {
-      try { await track(setupTools(project, dirname(workspace), basename(workspace), worldRecords(project,workspace),shutdown.signal)); }
-      catch(error) { console.error(error);throw new RequestError(500,"工作区工具配置失败，请检查网络和目录权限，详情见桌面日志。"); }
+      try {
+        await track(prepareWorldAgent(project, workspace, worldRecords(project,workspace), shutdown.signal));
+        preparedWorkspaces.add(workspace);
+      }
+      catch(error) { console.error(error);throw new RequestError(500,error instanceof Error ? error.message : "工作区工具配置失败，详情见桌面日志。"); }
     }
     shutdown.signal.throwIfAborted();
   }
@@ -365,7 +365,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       }
       catch (error) {
         console.error("创建世界失败", error);
-        const detail = error instanceof Error && (error.message.startsWith("Pi ")||error.message.startsWith("世界文件夹")) ? error.message : "工作区初始化失败，请检查预览服务日志。";
+        const detail = error instanceof Error && (error.message.startsWith("Pi ")||error.message.startsWith("Ubuntu ")||error.message.startsWith("世界文件夹")) ? error.message : "工作区初始化失败，请检查预览服务日志。";
         throw new RequestError(503, detail);
       } finally {
         response.off("close", disconnect);
@@ -523,7 +523,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     }
     if (needsSetup(workspace)) {
       agent.switching=true;
-      try { await prepareTools(workspace); grantSharedModules(project,workspace); }
+      try { await prepareTools(workspace); }
       finally { agent.switching=false; }
       if(response.destroyed)return;
     }

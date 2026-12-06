@@ -48,6 +48,7 @@ import { getBranchSelection } from "./virtual-models.ts";
 setDefaultStreamFn(streamSimple);
 
 export interface CreateAgentSessionOptions {
+	workspaceOps?: import("./agent-session.ts").AgentSessionConfig["workspaceOps"];
 	/** Working directory for project-local discovery. Default: process.cwd() */
 	cwd?: string;
 	/** Global config directory. Default: ~/.pi/agent */
@@ -456,6 +457,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 	}
 
 	const session = new AgentSession({
+		workspaceOps: options.workspaceOps,
 		agent,
 		sessionManager,
 		settingsManager,

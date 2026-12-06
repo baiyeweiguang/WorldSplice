@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { _electron } from "playwright-core";
 await using temp = await mkdtempDisposable(join(tmpdir(), "worldsplice-desktop-"));
 const dev = process.argv.includes("--dev");
-const exe = dev ? resolve("node_modules/electron/dist/electron.exe") : executable,
+const exe = dev ? resolve("node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : "electron") : executable,
   runtime = dev ? resolve("..") : bundledRuntime;
 const world = join(temp.path, "worlds", "sample");
 await mkdir(world, { recursive: true });
@@ -31,7 +31,7 @@ const args = [...(dev ? [devApp] : []), "--user-data-dir=" + join(temp.path, "pr
     WORLDSPLICE_DATA_HOME: temp.path,
   };
 for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
-env.PATH = process.env.SystemRoot + "\\System32;" + process.env.SystemRoot;
+env.PATH = process.platform === "win32" ? process.env.SystemRoot + "\\System32;" + process.env.SystemRoot : "/usr/bin:/bin";
 const app = await _electron.launch({ executablePath: exe, args, env, cwd: temp.path });
 const child = app.process();
 try {

@@ -13,6 +13,7 @@ import { WebSocket } from "ws";
 import { createWorldToolDefinitions } from "../../WorldAgent/pi/packages/coding-agent/dist/core/tools/world-state.js";
 import { agentApi } from "../src/browser/build/vite-host.ts";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
+import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
 import { decodeLiveFrame, LIVE_FORMAT } from "../src/live-gbuffer.ts";
 import { readProxyChannels } from "../src/proxy-channels.ts";
 import { seedGame } from "../src/cli/seed-game.ts";
@@ -68,7 +69,7 @@ try {
     packets.push({header,pixels,dictionary,boxes,skeletons});
   });
   await once(peer,"open");
-  browser=await chromium.launch({channel:"msedge",args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+  browser=await chromium.launch({channel:defaultCaptureBrowser,args:["--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
   const page=await browser.newPage({viewport:{width:960,height:540}});
   page.on("pageerror",error=>console.error(error.message));
   await page.goto(url+"?capture");

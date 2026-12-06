@@ -6,7 +6,7 @@ import { dimensionsSchema } from "../gbuffer.ts";
 import { calibratedCameraSchema } from "../calibrated-camera.ts";
 import { buildWorldModules } from "../world/module-build.ts";
 import { worldInput, readWorldInput } from "./world-input.ts";
-import { withWorldPage } from "./world-page.ts";
+import { defaultCaptureBrowser, withWorldPage } from "./world-page.ts";
 
 const viewsSchema = z
   .object({
@@ -21,7 +21,7 @@ export async function captureViews(
   request: unknown,
   output: string,
   modules: string[] = [],
-  browser = "msedge",
+  browser: string = defaultCaptureBrowser,
 ) {
   const { size, views, navigation: checkNavigation } = viewsSchema.parse(request);
   const input = await worldInput(world);

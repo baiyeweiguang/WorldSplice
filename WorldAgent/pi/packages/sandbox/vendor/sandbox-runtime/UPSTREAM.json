@@ -1,0 +1,13 @@
+{
+  "repository": "git+https://github.com/anthropics/sandbox-runtime.git",
+  "tag": "v0.0.83",
+  "commit": "0bbebed0aa9a8e628dc4df8bc30293550a1988eb",
+  "nativeArtifacts": {
+    "source": "@anthropic-ai/sandbox-runtime@0.0.83",
+    "sha256": {
+      "srt-win/x64/srt-win.exe": "3a24b3694322cdad449844786b2d35576ebd17370ab3e09e27652cab74c850dd",
+      "seccomp/x64/apply-seccomp": "7effeb0f2d94f7b8bbb8d25a9b21fe77416e5f5c7e408cefea5a07f7560ca24a",
+      "java-proxy-agent/srt-proxy-agent.jar": "6d3f71201e5f061eb59e00c90a68176b0438244f441970e7eff05926b241da2a"
+    }
+  }
+}

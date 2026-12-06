@@ -1,5 +1,5 @@
 import { usesWorldModel } from "../config.ts";
-import { workspaceOperations } from "./tools/workspace-operations.ts";
+import { workspaceOperations, workspaceShell } from "./tools/workspace-operations.ts";
 /**
  * AgentSession - Core abstraction for agent lifecycle and session management.
  *
@@ -266,6 +266,7 @@ function withoutDeletedHeaders(headers: ProviderHeaders | undefined): Record<str
 }
 
 export interface AgentSessionConfig {
+	workspaceOps?: ReturnType<typeof workspaceOperations>;
 	agent: Agent;
 	sessionManager: SessionManager;
 	settingsManager: SettingsManager;
@@ -472,6 +473,7 @@ export class AgentSession {
 	private _customTools: ToolDefinition[];
 	private _baseToolDefinitions: Map<string, ToolDefinition> = new Map();
 	private _cwd: string;
+	private readonly _workspaceOps: ReturnType<typeof workspaceOperations>;
 	private _extensionRunnerRef?: { current?: ExtensionRunner };
 	private _initialActiveToolNames?: string[];
 	/**
@@ -529,6 +531,7 @@ export class AgentSession {
 		this._resourceLoader = config.resourceLoader;
 		this._customTools = config.customTools ?? [];
 		this._cwd = config.cwd;
+		this._workspaceOps = config.workspaceOps ?? workspaceOperations(config.cwd);
 		this._modelRuntime = config.modelRuntime;
 		this._cacheWarmer = config.cacheWarmer;
 		if (this._cacheWarmer) {
@@ -1481,6 +1484,7 @@ export class AgentSession {
 	 * Call this when completely done with the session.
 	 */
 	dispose(): void {
+		this._workspaceOps?.close();
 		try {
 			this.abortRetry();
 			this.abortCompaction();
@@ -3808,21 +3812,24 @@ export class AgentSession {
 					]),
 				)
 			: createAllToolDefinitions(this._cwd, {
-					read: { autoResizeImages },
+					read: { autoResizeImages, operations: this._workspaceOps?.read },
+					edit: { operations: this._workspaceOps?.edit },
+					write: { operations: this._workspaceOps?.write },
 					bash: { commandPrefix: shellCommandPrefix, shellPath },
+					...(this._workspaceOps && { [workspaceShell]: { operations: this._workspaceOps.shell, exposeSessionEnvironment: false } }),
 				});
 
-		// 网页会话的内置工具限定为工作区文件操作、PowerShell 和在线世界工具。
+		// Both Pi clients use the platform shell behind the workspace runner.
 		this._baseToolDefinitions = new Map(
 			Object.entries(baseToolDefinitions)
 				.filter(
 					([name]) =>
-						!process.env.WORLDSPLICE_WORKSPACE ||
+						!this._workspaceOps ||
 						[
 							"read",
 							"edit",
 							"write",
-							"powershell",
+							workspaceShell,
 							"world_player_view",
 							"world_camera_view",
 							"world_query",
@@ -4067,7 +4074,7 @@ export class AgentSession {
 				resolvedCommand,
 				this.sessionManager.getCwd(),
 				// 终端手动输入的 Shell 命令与模型工具共用工作区执行器。
-				workspaceOperations()?.shell ?? options?.operations ?? createLocalBashOperations({ shellPath }),
+				this._workspaceOps?.shell ?? options?.operations ?? createLocalBashOperations({ shellPath }),
 				{
 					onChunk: (delta) => {
 						onChunk?.(delta);

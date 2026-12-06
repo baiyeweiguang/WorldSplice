@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { captureViews } from "../../../../WorldEngine/src/cli/capture-views.ts";
+import { defaultCaptureBrowser } from "../../../../WorldEngine/src/cli/world-page.ts";
 import { seedGame } from "../../../../WorldEngine/src/cli/seed-game.ts";
 import { WorldPublisher } from "../../../../WorldEngine/src/world/publisher.ts";
 import { readJson, readObservation } from "../scripts/observation.mjs";
@@ -33,7 +34,7 @@ async function checkCloud(path, obs, out) {
     write: false,
     format: "iife",
   });
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
+  const browser = await chromium.launch({ channel: defaultCaptureBrowser, headless: true });
   const errors = [];
   let valid = 0;
   try {

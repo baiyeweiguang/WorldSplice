@@ -17,7 +17,7 @@ import {
 	sdkReference,
 } from "./workspace.ts";
 
-export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat" = "terminal") {
+export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat" = "terminal", prepare?: () => Promise<string>) {
 	linkReview(pi);
 	pi.registerTool({
 		name: "ask_user",
@@ -164,12 +164,13 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 					const sdk = await sdkReference();
 					run.controller.signal.throwIfAborted();
 					await writeFile(join(ctx.cwd, sdkPath), sdk, { flag: "wx" });
+					const capabilities = await prepare?.();
 					if (opening === "chat") {
 						await publishInitial(ctx.cwd, run.controller.signal);
 						finish({ id: run.id, summary: pendingLinks ? "初始快照已就绪，等待核实参考链接。" : "世界说明和初始快照已就绪。" }, ctx);
 						return;
 					}
-					pi.sendUserMessage(`${OPENING_PROMPT}\n\nWorld SDK:\n${sdk}`);
+					pi.sendUserMessage(`${OPENING_PROMPT}\n${capabilities ?? ""}\n\nWorld SDK:\n${sdk}`);
 				} catch (error) {
 					finish({ error: String(error instanceof Error ? error.message : error) }, ctx);
 				}
