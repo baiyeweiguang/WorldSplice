@@ -70,6 +70,8 @@ export function linkReview(pi: ExtensionAPI) {
 
 	const reading = new Set([
 		"read",
+		"save_web_reference",
+		"save_web_video",
 		"web_enable",
 		"web_search",
 		"source_check",

@@ -3,7 +3,7 @@ import { resources } from "./paths.ts";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { worldRecords } from "../world-library.ts";
 
@@ -29,9 +29,13 @@ function grantReadExecute(directory: string, workspace: string, runner: string) 
 
 /** 集中生成网页聊天和终端共用的 Pi 启动参数、会话目录与工作区环境。 */
 export function piLaunch(project: string, workspace: string, env: Record<string, string>) {
-  const bundle = join(resources(project), "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
-  const extension = join(resources(project),"web-extension/node_modules/pi-web-access/index.ts");
-  const skills = join(resources(project), "WorldAgent", "skills");
+  const base = resources(project);
+  const bundle = join(base, "WorldAgent", "pi", "packages", "coding-agent", "dist", "bundle");
+  const extension = [
+    join(base, "web-extension/node_modules/pi-web-access/index.ts"),
+    join(base, "WorldEngine/.cache/desktop-vendor/node_modules/pi-web-access/index.ts"),
+  ].find(existsSync);
+  const skills = join(base, "WorldAgent", "skills");
   const runner = join(project, "harness-data", "bin", "WorkspaceRunner.exe");
   grantSharedModules(project,workspace);
   const sessions = join(worldRecords(project, workspace), "sessions");
@@ -61,16 +65,18 @@ export function piLaunch(project: string, workspace: string, env: Record<string,
     sdkPath: join(bundle, "index.js"),
     cwd: workspace, env: runtimeEnv,
     args: [
-      "--no-extensions", "-e", "builtin:worldsplice", "-e", existsSync(extension) ? extension : DEFAULT_WEB_ACCESS_EXTENSION,
+      "--no-extensions", "-e", "builtin:worldsplice", "-e", extension ?? DEFAULT_WEB_ACCESS_EXTENSION,
+      "-e", join(skills, "web-reference-research", "extension.ts"),
       "--no-mcp", "--no-prompt-templates", "--no-themes",
       "--tools", [
         "read", "write", "edit", "powershell", "ask_user", "world_memory",
         "world_player_view", "world_camera_view", "world_query", "world_physics", "world_restart", "world_patch", "world_reset",
-        "web_enable", "web_search", "source_check", "fetch_content", "get_search_content",
+        "save_web_reference", "save_web_video", "web_enable", "web_search", "source_check", "fetch_content", "get_search_content",
       ].join(","),
       "--continue", "--session-dir", sessions,
       "--append-system-prompt",
       "Edit the active world's source in the current workspace. Use world_query for the published revision. " +
+        "When the user names a real place OR asks you to find references (including a later answer and fictional locations), read web-reference-research and collect relevant visual sources before proposing a layout. For a new world read the original description in WORLD.md. Use the saved evidence with reference-to-world. For a real landmark, compare the published scene to its source from a matching viewpoint. " +
         "For a new world's opening build, read WORLD.md and use ask_user to confirm any pending requirements before writing or publishing the scene. " +
         "Follow the live session workflow in the world-state skill. Write generated world artifacts under this workspace's output/. " +
         (existsSync(runtime) ? readFileSync(runtime, "utf8") : "No verified Python/Node runtime receipt for this world yet."),

@@ -1,3 +1,4 @@
+import { referencePreview } from "../../../WorldAgent/skills/web-reference-research/scripts/store.ts";
 import { providerLogins } from "./provider-login.ts";
 import { modelCard, parseChoice } from "./models.ts";
 import { grantSharedModules } from "./pi-launch.ts";
@@ -417,6 +418,18 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       return;
     }
     const [, id] = route.split("/");
+    const preview = /^\/[a-z0-9_-]+\/web-references\/(ref-[a-f0-9]{20})$/.exec(route);
+    if (preview && request.method === "GET") {
+      const workspace = await findWorkspace(id);
+      const file = workspace && referencePreview(workspace, preview[1]);
+      if (!file) throw new RequestError(404, "参考图不存在");
+      response.writeHead(200, {
+        "Content-Type": file.mime,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+      }).end(file.bytes);
+      return;
+    }
     const version=/^\/[a-z0-9_-]+\/releases\/(\d+)$/.exec(route);
     if(version && request.method==="GET"){
       const workspace=await findWorkspace(id);

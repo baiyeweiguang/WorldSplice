@@ -5,6 +5,10 @@ description: Reconstruct or edit a WorldSplice scene from a reference photo or v
 
 # Reference to world
 
+## Use collected local references
+
+When supplied a web-reference manifest, read its selected local images and uses. Derive layout from maps and visible geometry from identifiable views. Mark design renders, conflicting dates, occluded surfaces and unmeasured distances. Build editable world entities. For a real landmark, choose a single photograph. If it is a collage, retain the exact crop. Match the aspect ratio, outer landmarks and horizon, then compare other features such as inner spacing, rooflines and foreground boundaries. Save the rendered view alongside the source so differences remain visible. Use world_camera_view for visual iteration. For fictional scenes, verify the specific traits borrowed from each reference. Record the chosen source ID, camera position, target, FOV, revision and remaining discrepancies in the world output. Where there is an appropriate local photo or clip and a configured observation service, use the calibrated workflow below.
+
 ## Prepare on the host
 
 Use an existing local bundle if supplied. For a local photo or video, run `node scripts/prepare.mjs <media> <workspace>/output/observations --frames 16` on the host. Install locked Skill dependencies and build the Pi MCP package first. Configure WORLDSPLICE_OBSERVATIONS_MCP for the forwarded endpoint (default http://127.0.0.1:8100/mcp). The service patch in server/ applies from the MAVE server root with `patch -p1`. Images produce one native frame. Progress goes to stderr and the result names the validated directory. Ctrl+C cancels. Retry with the same input and parameters to reuse a published package.

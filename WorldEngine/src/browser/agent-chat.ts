@@ -55,6 +55,9 @@ export function startWorkspace(preview?: Preview): void {
   const form = document.querySelector<HTMLFormElement>("#agent-form")!;
   const questionCard = document.querySelector<HTMLElement>("#agent-question")!;
   const questionText = document.querySelector<HTMLParagraphElement>("#agent-question-text")!;
+  const referenceGallery = document.createElement("div");
+  referenceGallery.className = "web-reference-gallery";
+  questionText.after(referenceGallery);
   const choices = document.querySelector<HTMLFieldSetElement>("#agent-question-options")!;
   const input = document.querySelector<HTMLTextAreaElement>("#agent-input")!;
   const answer = document.querySelector<HTMLTextAreaElement>("#agent-answer")!;
@@ -142,7 +145,18 @@ export function startWorkspace(preview?: Preview): void {
     question = next;
     answering = false;
     questionCard.hidden = !next;
-    questionText.textContent = next?.text ?? "";
+    const title = next?.text ?? "";
+    const referenceList = /\n(ref-[a-f0-9]{20}(?: ref-[a-f0-9]{20}){0,5})$/.exec(title);
+    questionText.textContent = referenceList ? title.slice(0, referenceList.index) : title;
+    referenceGallery.replaceChildren();
+    for (const id of new Set(referenceList?.[1].split(" ") ?? [])) {
+      const image = document.createElement("img");
+      image.alt = "建模参考图";
+      image.src = api + "/" + encodeURIComponent(selected) + "/web-references/" + id;
+      image.className = "web-reference-preview";
+      image.onerror = () => image.remove();
+      referenceGallery.append(image);
+    }
     const options = next?.options;
     choices.hidden = !options;
     choices.replaceChildren();

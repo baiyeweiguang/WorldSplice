@@ -1186,3 +1186,17 @@ dialog h2 {
 }
 
 .single-world #delete-world,.single-world #library .search,.single-world .library-title{display:none}
+
+.web-reference-gallery {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.web-reference-preview {
+  flex: 0 0 auto;
+  max-width: 120px;
+  height: 64px;
+  margin: 4px 0;
+  border-radius: 6px;
+  object-fit: contain;
+}

@@ -33,6 +33,12 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 						pattern: "\\S",
 						description: "Question in the user's language.",
 					}),
+					references: Type.Optional(
+						Type.Array(Type.String({ pattern: "^ref-[a-f0-9]{20}$" }), {
+							maxItems: 6,
+							description: "Saved visual references to show with this question.",
+						}),
+					),
 					options: Type.Optional(
 						Type.Array(Type.String({ minLength: 1, maxLength: 500, pattern: "\\S" }), {
 							minItems: 2,
@@ -51,12 +57,13 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 			if (!ctx.hasUI) throw new Error("This session cannot collect user input.");
 			const custom = "自定义回答";
 			const answers: { question: string; answer: string | null }[] = [];
-			for (const [index, { prompt, options }] of questions.entries()) {
+			for (const [index, { prompt, options, references }] of questions.entries()) {
 				const question =
 					questions.length === 1 ? prompt.trim() : `${index + 1}/${questions.length} ${prompt.trim()}`;
+				const preview = references?.length ? question + "\n" + references.join(" ") : question;
 				const choices = [...new Set(options?.map((choice) => choice.trim()))].filter((choice) => choice !== custom);
-				let response = choices.length ? await ctx.ui.select(question, [...choices, custom], { signal }) : custom;
-				if (response === custom) response = await ctx.ui.input(question, "输入回答，可补充自己的要求", { signal });
+				let response = choices.length ? await ctx.ui.select(preview, [...choices, custom], { signal }) : custom;
+				if (response === custom) response = await ctx.ui.input(preview, "输入回答，可补充自己的要求", { signal });
 				const answer = response?.trim() || null;
 				answers.push({ question, answer });
 				if (answer === null) break;
