@@ -311,7 +311,7 @@ window.addEventListener("message",async function mount(event) {
               if(vectors)channels.motion=vectors;
               const transfer = Object.values(channels).map(bytes => bytes.buffer);
               for (const channel of Object.values(proxy?.structure ?? {})) transfer.push(channel.bytes.buffer);
-              port.postMessage({...committed,image,channels, ...proxy, semanticGroups:offlineSemantic?.groups,
+              port.postMessage({...committed,image,channels, ...proxy, semanticGroups:offlineSemantic?.groups, semanticClasses:offlineSemantic?.classes,
                 referenceFrame:motion?.referenceFrame,referenceTick:motion?.referenceTick},transfer);
             },error=>port.postMessage({id:data.id,error:String(error)}));
           } else if(pending) {

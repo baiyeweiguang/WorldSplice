@@ -75,7 +75,7 @@ export class EntityRegistry {
   private indices = new Map<string, number>();
   private snapshot: EntityRegistrySnapshot = { revision: 0, entities: [] };
   private dirty = true;
-  private offline?: { groups: string[]; indices: Map<string, number> };
+  private offline?: { groups: string[]; classes: Record<string, string>; indices: Map<string, number> };
   private readonly errors = new Map<string, string>();
 
   constructor(scene: Scene) { this.scene = scene; }
@@ -215,10 +215,11 @@ export class EntityRegistry {
     if (!this.offline) {
       this.refresh();
       const groups = [...this.indices.keys()].sort();
-      this.offline = { groups, indices: new Map(groups.map((id, i) => [id, i + 2])) };
+      const classes = Object.fromEntries(this.snapshot.entities.map(e => [e.id, e.semanticClass ?? "unknown"]));
+      this.offline = { groups, classes, indices: new Map(groups.map((id, i) => [id, i + 2])) };
     }
-    const { groups, indices } = this.offline;
-    return { groups, id: (object: Object3D) => this.semanticId(object, indices) };
+    const { groups, classes, indices } = this.offline;
+    return { groups, classes, id: (object: Object3D) => this.semanticId(object, indices) };
   }
 
   sample(channels: readonly LiveChannel[]) {

@@ -7,7 +7,7 @@ import type {Channel} from "../capture-channels.ts";
 
 interface CapturePage {
   initialize(world:WorldState,size:Dimensions):Promise<WorldState>;
-  named(ticks:number,channels:Channel[],calibration?:CalibratedCamera):Promise<Pick<LiveFrameHeader,"tick"|"camera"|"projection"|"roundId"|"state"|"referenceFrame"|"referenceTick"> & {channels:Partial<Record<Channel,string>>;semanticGroups?:string[]}>;
+  named(ticks:number,channels:Channel[],calibration?:CalibratedCamera):Promise<Pick<LiveFrameHeader,"tick"|"camera"|"projection"|"roundId"|"state"|"referenceFrame"|"referenceTick"> & {channels:Partial<Record<Channel,string>>;semanticGroups?:string[];semanticClasses?:Record<string,string>}>;
   next(ticks:number,images?:boolean):Promise<Pick<LiveFrameHeader,"tick"|"camera"|"projection"|"roundId"|"state"> & {bytes:string;rgb?:string;whiteModel?:string}>;
   advance(ticks:number):Promise<WorldState>;
   snapshot():Promise<WorldState>;
@@ -45,9 +45,9 @@ export function installCapture(canvas:HTMLCanvasElement) {
       if (calibration && (ticks !== 0 || names.includes("motion"))) throw Error("Calibrated inspection requires a fixed tick and spatial channels");
       if(!session)throw Error("Capture not initialized");
       if (!calibration) await session.advance(ticks);
-      const {tick,camera,projection,state,channels,semanticGroups,referenceFrame,referenceTick}=await session.captureOffline(size,false,names,calibration);
+      const {tick,camera,projection,state,channels,semanticGroups,semanticClasses,referenceFrame,referenceTick}=await session.captureOffline(size,false,names,calibration);
       if(!channels)throw Error("Missing named capture");
-      return {tick,camera,projection,state,roundId:session.roundId,semanticGroups,referenceFrame,referenceTick,
+      return {tick,camera,projection,state,roundId:session.roundId,semanticGroups,semanticClasses,referenceFrame,referenceTick,
         channels:Object.fromEntries(names.map(name=>[name,base64(channels[name]!)]))};
     },
     async advance(ticks){if(!session)throw Error("Capture not initialized");await session.advance(ticks);await session.draw();return session.snapshot();},

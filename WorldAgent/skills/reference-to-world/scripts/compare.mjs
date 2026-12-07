@@ -1,6 +1,7 @@
 import { copyFile, mkdir, mkdtempDisposable, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { semanticCoverage } from "./semantic-coverage.mjs";
 import { depthFeedback } from "./depth-feedback.mjs";
 import png from "pngjs";
 import { invertRigid, webGLProjection } from "../../../../WorldEngine/src/coordinates/index.ts";
@@ -153,6 +154,11 @@ export async function compare(
   if (roi && captures.length !== 1) throw Error("Select one frame for a pixel region");
   if (selected && captures.length !== selected.length) throw Error("Missing selected capture");
   const scores = feedback ? depthFeedback() : null;
+  const withClasses = captures.filter(c => c.semanticClasses).length;
+  if (withClasses && withClasses !== captures.length) throw Error("Incomplete semantic class metadata");
+  const semantic = scores && withClasses ? semanticCoverage(observation.size, observation.planes ?? [],
+    join(dirname(output), ".semantic-cache"), roi) : null;
+  captures.sort((a,b) => a.frame-b.frame);
   const report = {
     observationId: observation.id,
     scale: observation.scale,
@@ -178,6 +184,7 @@ export async function compare(
     );
     if (rgb.length !== width * height * 3) throw Error("Invalid RGB channel");
     const metrics = scores?.start(observation.size, capture.semanticGroups, ref, rgb);
+    const depthMatches = semantic ? new Uint8Array(width * height) : null;
     const { stats, images } = compareFrame(
       observation.size,
       ref,
@@ -186,8 +193,12 @@ export async function compare(
       ids,
       tolerance,
       roi,
-      metrics?.pixel,
+      !metrics && !semantic ? undefined : (i,id,hit,error,status) => {
+        if (depthMatches && status === "matched") depthMatches[i] = 1;
+        metrics?.pixel(i,id,hit,error,status);
+      },
     );
+    if (semantic) images.semanticCoverage = await semantic.frame(ref,capture,ids,depthMatches);
     if (metrics) stats.feedback = await metrics.finish(capture.frame, images, pending.path, writeRgb);
     report.frames.push({ frame: capture.frame, ...stats });
     for (const key in report.totals) report.totals[key] += stats[key];
@@ -197,6 +208,7 @@ export async function compare(
   }
   if (scores) {
     report.feedback = scores.finish();
+    if (semantic) report.semanticCoverage = semantic.finish();
     // Preserve the executable draft for later evaluation of the exact same geometry.
     try {
       await copyFile(join(dir, "snapshot.json"), join(pending.path, "snapshot.json"));

@@ -53,6 +53,7 @@ export async function captureViews(
         calibration,
         projection: result.projection,
         semanticGroups: result.semanticGroups,
+        semanticClasses: result.semanticClasses,
       });
     }
     const navigation = checkNavigation

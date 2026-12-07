@@ -62,6 +62,10 @@ export async function readObservation(dir) {
   const { cameras, width, height } = await readJson(dir, "cameras.json");
   const transforms = await readJson(dir, "transforms.json");
   const labels = await readJson(dir, "labels.json");
+  const structures = await readJson(dir, "structures.json").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return { planes: [] };
+  });
   const n = cameras.length,
     count = width * height,
     shape = [n, height, width];
@@ -134,6 +138,7 @@ export async function readObservation(dir) {
     scale: meta.scale,
     coordinateSystem: meta.coordinate_system,
     alignment: transforms.gravity_alignment.status,
+    planes: transforms.gravity_alignment.status === "ok" ? structures.planes : [],
     size,
     views,
     frame,

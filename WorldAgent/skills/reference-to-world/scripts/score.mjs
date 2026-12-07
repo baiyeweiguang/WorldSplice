@@ -49,7 +49,7 @@ if (values.world) {
     values.module,
   );
 }
-const { feedback, revision, entry, navigation } = await compare(obs, dir, out, {
+const { feedback, semanticCoverage, revision, entry, navigation } = await compare(obs, dir, out, {
   feedback: true,
   roi: values.roi?.split(",").map(Number),
   selected,
@@ -69,6 +69,11 @@ console.log(
     global: feedback.global,
     unassigned: feedback.unassigned,
     priorities,
+    semanticCoverage: semanticCoverage?.coverage ?? null,
+    semanticGaps: semanticCoverage?.regions.filter(r => r.coverage < .5)
+      .sort((a,b) => Number(b.diagnosis === "potential-omission")-Number(a.diagnosis === "potential-omission") || b.views.length-a.views.length || a.coverage-b.coverage).slice(0,8)
+      .map(({label,center,support,bestView,coverage,classCoverage,unknownFraction,diagnosis,views}) =>
+        ({label,center,support,bestView,coverage,classCoverage,unknownFraction,diagnosis,views:views.length})),
     target: values.entity
       ? {
           id: values.entity,

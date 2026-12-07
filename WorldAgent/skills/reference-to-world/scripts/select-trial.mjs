@@ -49,6 +49,7 @@ function validate(report) {
     report.roi,
     !!report.navigation,
     views,
+    report.semanticCoverage?.signature ?? null,
   ]);
 }
 const fraction = (m) => (m?.valid ? m.matched / m.valid : null);
@@ -90,8 +91,12 @@ export function selectTrial(trials) {
     signature = key;
     initial ??= report;
     const m = report.feedback.global;
-    scores.push({ dir, entry: report.entry, matchFraction: fraction(m), valid: m.valid, matched: m.matched });
-    if (!best || m.matched > best.report.feedback.global.matched) best = { dir, report };
+    const semantic = report.semanticCoverage?.coverage ?? null;
+    if (semantic !== null && !(Number.isFinite(semantic) && semantic >= 0 && semantic <= 1))
+      throw Error("Invalid semantic coverage");
+    const score = semantic === null ? fraction(m) : (fraction(m) + semantic) / 2;
+    scores.push({ dir, entry: report.entry, matchFraction: fraction(m), semanticCoverage: semantic, score, valid: m.valid, matched: m.matched });
+    if (!best || score > best.score) best = { dir, report, score };
   }
   if (!best) throw Error("No valid trial: " + JSON.stringify(scores));
   return {
@@ -99,6 +104,7 @@ export function selectTrial(trials) {
     entry: best.report.entry,
     observationId: initial.observationId,
     scores,
+    score: best.score,
     gain: fraction(best.report.feedback.global) - fraction(initial.feedback.global),
     entities: changes(initial, best.report),
   };

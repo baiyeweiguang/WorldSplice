@@ -28,6 +28,15 @@ test("best survives failed, regressed and tied trials", () => {
   assert.equal(choice.entities.desk.matchedDelta, 3);
   assert.equal(choice.scores[3].rejected, "no capture");
 });
+test("a depth improvement cannot hide a larger loss of reference coverage", () => {
+  const full = trial("complete", 8), omitted = trial("omission", 9);
+  full.report.semanticCoverage = { version: 1, signature: "same", coverage: 1 };
+  omitted.report.semanticCoverage = { version: 1, signature: "same", coverage: .5 };
+  assert.equal(selectTrial([omitted, full]).best, "complete");
+  omitted.report.semanticCoverage.signature = "different";
+  assert.throws(() => selectTrial([omitted, full]), /Incomparable/);
+});
+
 test("different evaluation pixels or tolerances cannot compete", () => {
   for (const delta of [{ tolerance: 0.1 }, { roi: [1, 1, 4, 5] }, { observationId: "other" }]) {
     const second = trial("second", 9);

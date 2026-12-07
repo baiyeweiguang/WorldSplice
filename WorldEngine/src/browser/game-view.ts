@@ -17,7 +17,7 @@ type Snapshot=LiveFrameHeader["state"];
 type Camera=LiveFrameHeader["camera"];
 type Rendered = Pick<LiveFrameHeader,"referenceFrame"|"referenceTick"> & {
   tick:number;state:Snapshot;checkpoint?:WorldState["checkpoint"];camera:Camera;projection:LiveFrameHeader["projection"];
-  pixels?:Uint8Array<ArrayBuffer>;image?:string;rgb?:string;whiteModel?:string;channels?:ChannelPixels;semanticGroups?:string[];
+  pixels?:Uint8Array<ArrayBuffer>;image?:string;rgb?:string;whiteModel?:string;channels?:ChannelPixels;semanticGroups?:string[];semanticClasses?:Record<string,string>;
   registry?:EntityRegistrySnapshot;structure?:StructurePayloads;
 };
 let runtime:Promise<string>|undefined;
