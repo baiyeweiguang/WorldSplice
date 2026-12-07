@@ -91,7 +91,7 @@ try {
   if (!result.id) console.error((await readFile(join(user, "desktop.log"), "utf8")).slice(-3000));
   assert.equal(result.id, "garden", JSON.stringify(result));
   const world = join(parent, "garden");
-  assert.match(await readFile(join(world, "WORLD.md"), "utf8"), /石桥庭院/);
+  assert.match(await readFile(join(world, "WORLD.md"), "utf8"), /建一座可以漫游的庭院。/);
   await page.waitForFunction(() => document.querySelector("#world-select")?.value === "garden");
   assert.ok(JSON.parse(await readFile(join(world, ".worldsplice/revisions.json"), "utf8")));
   const recent = JSON.parse(await readFile(join(user, "recent-worlds.json"), "utf8"));

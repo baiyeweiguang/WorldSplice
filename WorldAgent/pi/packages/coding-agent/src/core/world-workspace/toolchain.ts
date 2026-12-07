@@ -21,6 +21,7 @@ export async function prepareWorldTools(project: string, resources: string, cwd:
 	const staging = registration + "." + randomUUID();
 	try { await writeFile(staging, root, { flag: "wx" }); await rename(staging, registration); }
 	finally { await rm(staging, { force: true }); }
+	await directory(join(root, "attachments"));
 	const policy = worldPolicy(root, resources, project);
 	for (const name of ["assets", "game", "output", ".world-env", ".world-env/tmp", ".world-env/cache", ".world-env/python"])
 		await directory(join(policy.cwd, name));

@@ -110,7 +110,7 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 					const input = creationInput.safeParse({ description });
 					if (!input.success) throw new Error("Usage: /init-world <world description, 1-16000 characters>");
 					const model = ctx.model;
-					if (!model) throw new Error("Pi 尚未配置模型，请先使用 /login 和 /model。");
+					if (!model && opening !== "chat") throw new Error("Pi 尚未配置模型，请先使用 /login 和 /model。");
 					const initial = await readSeed();
 					const manifest = {
 						description: input.data.description,
@@ -127,12 +127,12 @@ export default function worldInit(pi: ExtensionAPI, opening: "terminal" | "chat"
 					let repeats = 0;
 					const signal = AbortSignal.any([run.controller.signal, AbortSignal.timeout(180000)]);
 					const pendingLinks = opening === "chat" && referenceLinks(input.data.description).length > 0;
-					if (pendingLinks) run.id = await scaffold(ctx.cwd, input.data.description, undefined, initial);
+					if (opening === "chat") run.id = await scaffold(ctx.cwd, input.data.description, undefined, initial);
 					while (!run.id) {
 						signal.throwIfAborted();
 						const reply = await ctx.modelRegistry
 							.streamSimple(
-								model,
+								model!,
 								{
 									systemPrompt: INIT_PROMPT,
 									messages: [

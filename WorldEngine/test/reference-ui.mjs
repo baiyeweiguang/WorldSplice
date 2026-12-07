@@ -6,18 +6,6 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 import { browserDeps } from "../src/browser/build/browser-deps.ts";
 import { defaultCaptureBrowser } from "../src/cli/world-page.ts";
-import { referencePrompt } from "../src/server/reference-request.ts";
-import { userText } from "../src/server/pi-chat.ts";
-
-const reference = { id: "abcd01234567", kind: "video", dir: "private-directory" };
-const message = "整理桌面" + referencePrompt(reference, "edit");
-assert.ok(!message.includes(reference.dir));
-assert.ok(message.includes("output/observations/" + reference.id));
-assert.equal(
-  userText(message + "\n\n[WorldSplice observation] {}"),
-  "整理桌面\n\n参考视频 · 按描述增改 · abcd01234567",
-);
-
 await using temp = await mkdtempDisposable(join(tmpdir(), "worldsplice-ui-"));
 const server = await createServer({
   configFile: false,
@@ -34,9 +22,8 @@ try {
     await page.routeWebSocket("**/chat/memory", (socket) =>
       socket.send(JSON.stringify({ updatedAt: null })),
     );
-    const uploads = [],
-      messages = [];
-    let phase = "inference";
+    const messages = [];
+    let rejectUpload = false;
     await page.route("**/api/worlds**", async (route) => {
       const req = route.request(),
         path = new URL(req.url()).pathname.slice("/api/worlds".length);
@@ -45,12 +32,12 @@ try {
       if (!path && req.method() === "GET") return reply(["a", "b"]);
       if (path.endsWith("/chat/status"))
         return reply({ status: "ready", model: "test/vision", messages: [] });
-      if (path.includes("/references/")) {
-        if (req.method() === "PUT") uploads.push({ path, type: req.headers()["content-type"] });
-        return reply({ phase, result: reference, error: "素材解码失败" });
-      }
       if (req.method() === "POST") {
-        messages.push(req.postDataJSON());
+        assert.ok(!path.includes("/references/"));
+        const data = await new Response(req.postDataBuffer(), { headers: req.headers() }).formData();
+        if (rejectUpload) return route.fulfill({ status: 400, json: { error: "附件传输失败" } });
+        const file = data.get("attachment");
+        messages.push({ path, message: JSON.parse(data.get("message")), filename: file.name, type: file.type, bytes: await file.text() });
         if (!path) return reply({ id: "new" });
         return route.fulfill({ body: '{"type":"done","aborted":false}\n' });
       }
@@ -108,45 +95,25 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await loc("#new-world").click();
     await choose(create, "office.mp4");
-    await loc("#create-submit").click();
-    await loc(create + " .abort").click();
-    await page.waitForFunction(() =>
-      document.querySelector("#create-status").textContent.includes("取消"),
-    );
-    assert.equal(messages.length, 0);
-    phase = "complete";
+    const prompt = "从参考视频重建房间，支持第一人称漫游";
+    await loc("#world-description").fill(prompt);
     await loc("#create-submit").click();
     await page.waitForFunction(() => document.querySelector("#world-select").value === "new");
-    assert.equal(uploads.at(-1).path, "/references/" + messages[0].reference);
-    assert.equal(uploads.at(-1).type, "video/mp4");
+    assert.deepEqual(messages, [{ path: "", message: { description: prompt }, filename: "office.mp4", type: "video/mp4", bytes: "fixture" }]);
     await choose(chat, "photo.jpg");
-    await loc(chat + " select").selectOption("rebuild");
     await loc("#world-select").selectOption("b");
     assert.equal(await loc(chat + " .reference-card").isVisible(), false);
     await choose(chat, "other.jpg");
     await loc("#agent-input").fill("增加桌子");
-    phase = "failed";
+    rejectUpload = true;
     await loc("#agent-send").click();
-    await page.waitForFunction(() =>
-      document.querySelector("#agent-feedback").textContent.includes("解码失败"),
-    );
-    assert.equal(messages.length, 1);
+    await page.waitForFunction(() => document.querySelector("#agent-feedback").textContent.includes("附件传输失败"));
     assert.equal(await loc("#agent-input").inputValue(), "增加桌子");
-    phase = "complete";
-    for (const scope of ["edit", "rebuild"]) {
-      if (scope === "rebuild") {
-        await choose(chat, "office.mp4");
-        await loc(chat + " select").selectOption("rebuild");
-        await loc("#agent-input").fill("整体重建");
-      }
-      await loc("#agent-send").click();
-      await loc(chat + " .reference-card").waitFor({ state: "hidden" });
-      const { reference } = messages.at(-1);
-      assert.equal(reference.scope, scope);
-      assert.equal(uploads.at(-1).path, "/b/references/" + reference.job);
-      assert.equal(uploads.at(-1).type, scope === "edit" ? "image/jpeg" : "video/mp4");
-    }
-    console.log("Reference creation, cancel, world switch, failure retry and edit scopes passed");
+    rejectUpload = false;
+    await loc("#agent-send").click();
+    await loc(chat + " .reference-card").waitFor({ state: "hidden" });
+    assert.deepEqual(messages[1], { path: "/b/chat/reply", message: { message: "增加桌子" }, filename: "other.jpg", type: "image/jpeg", bytes: "fixture" });
+    console.log("Creation and chat deliver the original text and file in one request; failed uploads retain the draft");
   } finally {
     await browser.close();
   }

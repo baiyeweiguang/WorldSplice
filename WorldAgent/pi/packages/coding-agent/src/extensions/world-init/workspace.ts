@@ -1,4 +1,4 @@
-import { pendingBrief } from "./link-review.ts";
+import { pendingBrief, referenceLinks } from "./link-review.ts";
 import { emptyMemory } from "../world-memory/document.ts";
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -15,7 +15,7 @@ function textList(value: unknown) {
 	return Array.isArray(items) ? items.filter((item) => typeof item !== "string" || item.trim() !== "") : items;
 }
 const notes = z.preprocess(textList, z.array(paragraph).min(1).max(16));
-export const folders = ["game", "assets", "output"];
+export const folders = ["game", "assets", "output", "attachments"];
 export const sdkPath = "game/world-sdk.d.ts";
 const briefSchema = z.object({
 	title: paragraph,
@@ -166,7 +166,7 @@ export async function scaffold(
 	}
 	for (const sub of folders) await mkdir(join(directory, sub), { recursive: true });
 	const section = (title: string, items: string[]) => `## ${title}\n\n${items.map((x) => `- ${x}`).join("\n")}`;
-	const doc = !brief ? pendingBrief(description) : `${[
+	const doc = !brief ? (referenceLinks(description).length ? pendingBrief(description) : "# " + id + "\n\n## 用户原始描述\n\n" + description + "\n") : `${[
 		`# ${brief.title}`,
 		brief.premise,
 		`## 用户原始描述\n\n${description}`,

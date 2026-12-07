@@ -44,6 +44,7 @@ function validate(report) {
     report.observationId,
     report.scale,
     report.alignment,
+    report.registration,
     report.tick,
     tolerance,
     report.roi,

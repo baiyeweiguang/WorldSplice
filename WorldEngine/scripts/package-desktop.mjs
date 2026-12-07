@@ -129,6 +129,7 @@ async function assembleRuntime(dest) {
     if (f && fs.existsSync("../" + f) && !f.startsWith("WorldEngine/src/desktop/") && !f.includes("/test/"))
       include(f);
   for (const f of [
+    "WorldAgent/profile.ts",
     pi + "/LICENSE",
     "WorldEngine/package.json",
     "WorldEngine/dist",

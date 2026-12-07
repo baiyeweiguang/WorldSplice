@@ -9,10 +9,8 @@ const formats: Record<string, string> = {
   avi: "video/x-msvideo",
   webm: "video/webm",
 };
-export type Attachment = { job: string; scope: "edit" | "rebuild"; label: string };
-export function referenceAttachment(root: HTMLElement, edit: boolean, update: () => void) {
-  const input = root.querySelector("input")!,
-    scope = root.querySelector("select")!;
+export function referenceAttachment(root: HTMLElement, update: () => void) {
+  const input = root.querySelector("input")!;
   const button = (cls: string) => root.querySelector<HTMLButtonElement>("." + cls)!;
   const card = root.querySelector<HTMLElement>(".reference-card")!,
     name = root.querySelector<HTMLElement>(".reference-name")!;
@@ -30,8 +28,7 @@ export function referenceAttachment(root: HTMLElement, edit: boolean, update: ()
     url = "";
     input.value = "";
     selected = undefined;
-    scope.value = "edit";
-    card.hidden = scope.hidden = true;
+    card.hidden = true;
     button("attach").hidden = false;
     thumb.replaceChildren();
     status.textContent = "";
@@ -54,7 +51,6 @@ export function referenceAttachment(root: HTMLElement, edit: boolean, update: ()
     }
     selected = file;
     card.hidden = false;
-    scope.hidden = !edit;
     button("attach").hidden = true;
     name.textContent = file.name;
     name.title = file.name;
@@ -71,62 +67,29 @@ export function referenceAttachment(root: HTMLElement, edit: boolean, update: ()
     update();
   };
   function lock(disabled: boolean) {
-    input.disabled = scope.disabled = button("attach").disabled = button("remove").disabled = disabled;
+    input.disabled = button("attach").disabled = button("remove").disabled = disabled;
   }
-  async function prepare(base: string): Promise<Attachment | undefined> {
-    if (!selected) return;
-    const job = crypto.randomUUID(),
-      endpoint = base + "/references/" + job;
-    control = new AbortController();
-    const { signal } = control;
-    const stop = () => {
-      control?.abort();
-    };
-    window.addEventListener("pagehide", stop);
+  async function post(endpoint: string, message: object, includeFile = true) {
+    if (!includeFile || !selected) return fetch(endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message),
+    });
+    const data = new FormData();
+    data.set("message", JSON.stringify(message));
+    data.set("attachment", selected.slice(0, selected.size, mime), selected.name);
+    const upload = new AbortController();
+    control = upload;
     button("abort").hidden = false;
-    status.textContent = "正在上传参考资料…";
-    async function read(response: Response) {
-      const s = await response.json();
-      if (!response.ok || s.phase === "failed") {
-        if (s.error?.includes("fetch failed")) throw Error("观测服务连接失败，请检查 MCP 地址和转发后重试。");
-        throw Error(s.error || "参考资料处理失败。");
-      }
-      if (s.phase === "cancelled") throw Error("已取消处理。");
-      return s;
-    }
+    status.textContent = "正在发送附件…";
     try {
-      let s = await read(
-        await fetch(endpoint, { method: "PUT", headers: { "Content-Type": mime }, body: selected, signal }),
-      );
-      while (s.phase !== "complete") {
-        if (s.phase === "inference") status.textContent = "正在估计深度与语义…";
-        if (s.phase === "download")
-          status.textContent = "正在校验观测文件 " + (s.completed ?? 0) + " / " + s.totalFiles;
-        await new Promise((r) => setTimeout(r, 650));
-        s = await read(await fetch(endpoint, { signal, cache: "no-store" }));
-      }
-      signal.throwIfAborted();
-      status.textContent = "观测已就绪";
-      const media = s.result.kind === "image" ? "图片" : "视频";
-      const label = "参考" + media + " · " + scope.selectedOptions[0].textContent + " · " + s.result.id;
-      return { job, label, scope: scope.value === "rebuild" ? "rebuild" : "edit" };
-    } catch (e) {
-      void fetch(endpoint, { method: "DELETE", keepalive: true }).catch(() => {});
-      status.textContent = "";
-      if (signal.aborted) throw Error("已取消处理，可重新提交。");
-      throw e;
+      return await fetch(endpoint, { method: "POST", body: data, signal: upload.signal });
+    } catch (error) {
+      if (upload.signal.aborted) throw Error("已取消发送。");
+      throw error;
     } finally {
       control = undefined;
       button("abort").hidden = true;
-      window.removeEventListener("pagehide", stop);
+      status.textContent = "";
     }
   }
-  return {
-    clear,
-    lock,
-    prepare,
-    get file() {
-      return selected;
-    },
-  };
+  return { clear, lock, post, get file() { return selected; } };
 }

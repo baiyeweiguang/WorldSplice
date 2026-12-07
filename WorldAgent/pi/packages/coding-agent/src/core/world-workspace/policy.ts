@@ -31,7 +31,7 @@ export function worldPolicy(cwd: string, resources: string, project: string): Sa
 	}
 	return {
 		cwd, denyRead: [...deny],
-		read: [...(windows ? [runtime] : []), skills, join(resources, "WorldEngine/src/coordinates"), ...["state.md", "state.json", "state.build.json", "state.init.json"].map(name => join(cwd, name))],
+		read: [join(cwd, "attachments"), ...(windows ? [runtime] : []), skills, join(resources, "WorldEngine/src/coordinates"), ...["state.md", "state.json", "state.build.json", "state.init.json"].map(name => join(cwd, name))],
 		write: writable.map(name => join(cwd, name)),
 		replacedFile: { path: join(cwd, "WORLD.md"), receipt: designGrantReceipt(cwd) },
 		environment: windows ? { PATH: [runtime, join(runtime, "python"), join(process.env.SystemRoot!, "System32")].join(";"),

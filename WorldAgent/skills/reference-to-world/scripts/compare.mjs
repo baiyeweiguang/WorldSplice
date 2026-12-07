@@ -163,6 +163,7 @@ export async function compare(
     observationId: observation.id,
     scale: observation.scale,
     alignment: observation.alignment,
+    registration: observation.registration,
     worldId: index.worldId,
     revision: index.revision,
     baseRevision: index.baseRevision,
@@ -228,11 +229,11 @@ if (import.meta.main) {
     values,
   } = parseArgs({
     allowPositionals: true,
-    options: { frame: { type: "string" }, roi: { type: "string" }, tolerance: { type: "string" } },
+    options: { alignment: { type: "string" }, frame: { type: "string" }, roi: { type: "string" }, tolerance: { type: "string" } },
   });
   if (!out)
     throw Error("Usage: node compare.mjs <observations> <capture> <output> [--frame N --roi x0,y0,x1,y1]");
-  const result = await compare(await readObservation(bundle), capture, out, {
+  const result = await compare(await readObservation(bundle, values.alignment), capture, out, {
     frame: values.frame === undefined ? undefined : Number(values.frame),
     roi: values.roi?.split(",").map(Number),
     tolerance: Number(values.tolerance ?? 0.05),

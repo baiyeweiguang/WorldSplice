@@ -37,10 +37,6 @@ export function Attachment({ id }: { id: string }) {
           移除
         </button>
       </div>
-      <select aria-label="修改范围" hidden>
-        <option value="edit">按描述增改</option>
-        <option value="rebuild">整体重建</option>
-      </select>
       <span role="status" />
       <button type="button" className="abort" hidden>
         取消处理

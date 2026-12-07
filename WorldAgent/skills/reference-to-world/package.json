@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "fflate": "0.8.3",
     "npyjs": "1.2.0",
     "pngjs": "7.0.0",

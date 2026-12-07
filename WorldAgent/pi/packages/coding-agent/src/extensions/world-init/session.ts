@@ -1,4 +1,3 @@
-import { referenceLinks } from "./link-review.ts";
 import { getAgentDir } from "../../config.ts";
 import { createEventBus } from "../../core/event-bus.ts";
 import { DefaultResourceLoader } from "../../core/resource-loader.ts";
@@ -9,7 +8,6 @@ import { dirname } from "node:path";
 import { createWorkspaceOperations, workspaceShell } from "../../core/tools/workspace-operations.ts";
 import worldMemory from "../world-memory/index.ts";
 import worldInit from "./index.ts";
-import { CHAT_OPENING_PROMPT } from "./prompt.ts";
 
 export interface WorldSessionHost { project: string; resources: string }
 export function prepareWorldForChat(cwd: string, description: string, sessions: string, signal: AbortSignal, host?: WorldSessionHost) {
@@ -66,8 +64,7 @@ async function runInitCommand(cwd: string, description: string, sessions: string
 		await session.prompt(`/init-world ${description}`);
 		const result = await done.promise;
 		await session.waitForIdle();
-		const prompt = referenceLinks(description).length ? "请核实 WORLD.md 中的参考链接，与我确认还原范围。" : CHAT_OPENING_PROMPT;
-		return { ...result, openingPrompt: opening === "chat" ? prompt : undefined };
+		return result;
 	} finally {
 		signal.removeEventListener("abort", abort);
 		stop();

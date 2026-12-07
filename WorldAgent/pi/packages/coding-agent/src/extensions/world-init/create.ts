@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, rm, rmdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, rmdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initializeWorldSession, prepareWorldForChat, type WorldSessionHost } from "./session.ts";
 
-interface WorldInput { folderName?: string; description: string; reference?: { id: string; dir: string; prompt: string } }
+import { deliverMessage, type MessageAttachment } from "./attachment.ts";
+
+interface WorldInput { folderName?: string; description: string; attachment?: MessageAttachment }
 
 export async function createWorldWorkspace(host: WorldSessionHost, records: string, input: WorldInput, signal: AbortSignal, parent: string, opening: "chat" | "terminal") {
-  if (input.reference && !/^[a-zA-Z0-9_-]+$/.test(input.reference.id)) throw Error("Invalid observation id");
   if(input.folderName!==undefined){if(!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(input.folderName) || /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(input.folderName))throw Error("世界文件夹名称无效。");}
   else await mkdir(parent,{recursive:true});
   await mkdir(records,{recursive:true});
@@ -25,17 +26,13 @@ export async function createWorldWorkspace(host: WorldSessionHost, records: stri
   try {
     const info = join(records, id);
     const sessions = join(info, "sessions");
+    const prompt = await deliverMessage(cwd, input.description, input.attachment);
+    const description = input.description || input.attachment?.name || "";
     const result = opening === "chat"
-      ? await prepareWorldForChat(cwd, input.description, sessions, signal, host)
-      : await initializeWorldSession(cwd, input.description, host, sessions, AbortSignal.any([signal, AbortSignal.timeout(1080000)]));
-    let prompt = result.openingPrompt;
-    if (input.reference) {
-      const destination = join(cwd, "output", "observations", input.reference.id);
-      await cp(input.reference.dir, destination, { recursive: true, errorOnExist: true, force: false });
-      prompt = input.description + input.reference.prompt;
-    }
+      ? await prepareWorldForChat(cwd, description, sessions, signal, host)
+      : await initializeWorldSession(cwd, description, host, sessions, AbortSignal.any([signal, AbortSignal.timeout(1080000)]));
     signal.throwIfAborted();
-    if (prompt) await writeFile(join(info, "opening.json"), JSON.stringify({prompt}), { flag: "wx" });
+    if (opening === "chat" && prompt) await writeFile(join(info, "opening.json"), JSON.stringify({prompt}), { flag: "wx" });
     return {id: result.id, summary: result.summary};
   } catch(error) {
     // Only the browser owns this newly allocated directory. Never apply this rollback to a terminal cwd.

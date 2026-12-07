@@ -4,7 +4,7 @@ import { mkdir, mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Matrix4, Vector3 } from "three";
-import { calibration, readJson } from "../scripts/observation.mjs";
+import { calibration, readJson, registration } from "../scripts/observation.mjs";
 import { compareFrame } from "../scripts/compare.mjs";
 import { makeCalibratedCamera } from "../../../../WorldEngine/src/calibrated-camera.ts";
 import { defaultCaptureBrowser, withWorldPage } from "../../../../WorldEngine/src/cli/world-page.ts";
@@ -39,6 +39,26 @@ test("projection agrees with integer-centered OpenCV coordinates", () => {
     assert.ok(Math.abs(((1 - p.y) * size.height) / 2 - 0.5 - v) < 1e-8);
   }
   assert.throws(() => makeCalibratedCamera({ ...c, cameraToWorld: Array(16).fill(1) }, size));
+});
+
+test("observation registration preserves camera rays, depth units and support footprint", () => {
+  const scale = 1.7, yaw = 0.68, translation = [4, 1, -3];
+  const align = registration({scale, yaw, translation});
+  const mapped = align.camera(c);
+  const worldPoint = new Vector3(.3, .8, -1.2);
+  const rotate = v => v.clone().applyAxisAngle(new Vector3(0, 1, 0), yaw);
+  const mapPoint = v => rotate(v).multiplyScalar(scale).add(new Vector3(...translation));
+  const oldNDC = worldPoint.clone().project(camera);
+  const newNDC = mapPoint(worldPoint).project(makeCalibratedCamera(mapped, size));
+  assert.ok(oldNDC.distanceTo(newNDC) < 1e-8);
+  assert.equal(mapped.near, c.near * scale);
+  assert.equal(mapped.far, c.far * scale);
+  const plane = align.plane({center:[0,1,0], normal:[0,1,0], plane:[0,1,0,-1],
+    extent:{u:[-1,1],v:[-.5,.5],size:[2,1]}});
+  assert.ok(Math.abs(plane.plane[3] + plane.center[1]) < 1e-8);
+  assert.deepEqual(plane.extent.u, [-scale, scale]);
+  assert.ok(new Vector3(...plane.basis[0]).distanceTo(rotate(new Vector3(1,0,0))) < 1e-8);
+  assert.throws(() => registration({scale:0, yaw, translation}));
 });
 
 test("browser places a marker at the calibrated pixel and preserves the player frame", async () => {

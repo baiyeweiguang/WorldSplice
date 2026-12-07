@@ -14,6 +14,7 @@ docs/
 !/README.md
 !/WorldAgent/pi/packages/sandbox/vendor/sandbox-runtime/README.md
 !/WorldAgent/skills/*/SKILL.md
+!/WorldAgent/skills/reference-to-world/calibrated-comparison.md
 *.mdx
 *.rst
 .pi/

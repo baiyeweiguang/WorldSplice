@@ -7,6 +7,7 @@ import { compare } from "./compare.mjs";
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    alignment: { type: "string" },
     navigation: { type: "boolean" },
     capture: { type: "string" },
     world: { type: "string" },
@@ -26,7 +27,7 @@ if (
     "node score.mjs <bundle> <fresh-out> (--world <workspace> [--module game/client.ts] | --capture <dir>) [--views 0,5] [--tolerance 0.05] [--entity id] [--roi x0,y0,x1,y1]",
   );
 const [bundle, out] = positionals,
-  obs = await readObservation(bundle);
+  obs = await readObservation(bundle, values.alignment);
 const selected = values.views?.split(",").map(Number);
 if (
   selected &&

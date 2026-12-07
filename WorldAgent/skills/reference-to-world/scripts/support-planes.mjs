@@ -1,5 +1,5 @@
 const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
-function planeBasis(n) {
+export function planeBasis(n) {
   let u = [n[1], -n[0], 0];
   if (Math.hypot(...u) < 1e-6) u = [-n[2], 0, n[0]];
   const len = Math.hypot(...u);
@@ -11,7 +11,7 @@ export function supports(planes, center, low, high) {
   return planes
     .filter((s) => Math.abs(s.normal[1]) > 0.8)
     .map((s) => {
-      const [u, v] = planeBasis(s.normal),
+      const [u, v] = s.basis ?? planeBasis(s.normal),
         d = p.map((x, i) => x - s.center[i]);
       const uv = [dot(d, u), dot(d, v)],
         bounds = [s.extent.u, s.extent.v];

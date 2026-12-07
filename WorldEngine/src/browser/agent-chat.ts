@@ -1,6 +1,6 @@
 import {syncLibrary} from "./ui/library.ts";
 import {append,appendTool,renderMessages} from "./ui/conversation.ts";
-import { referenceAttachment, type Attachment } from "./reference-attachment.ts";
+import { referenceAttachment } from "./reference-attachment.ts";
 import { MAX_CHAT_LENGTH, WORLD_API,  type ChatEvent,  type ChatQuestion, type ChatStatus } from "./protocol.ts";
 import type { createAgentTerminal } from "./agent-terminal.ts";
 import type { Preview } from "./preview.ts";
@@ -85,10 +85,9 @@ export function startWorkspace(preview?: Preview): void {
   let polling: ReturnType<typeof setTimeout> | undefined;
   let chatLoad = 0;
 
-  let preparing = false;
-  const createRef = referenceAttachment(document.querySelector("#create-reference")!, false, controls);
+  const createRef = referenceAttachment(document.querySelector("#create-reference")!, controls);
   const chatRoot = document.querySelector<HTMLElement>("#chat-reference")!;
-  const chatRef = referenceAttachment(chatRoot, true, controls);
+  const chatRef = referenceAttachment(chatRoot, controls);
 
   panel.hidden = false;
   input.maxLength = MAX_CHAT_LENGTH;
@@ -104,14 +103,13 @@ export function startWorkspace(preview?: Preview): void {
 
   function controls(): void {
     const running = busy();
-    const blocked = preparing || creating || !selected || switching;
+    const blocked = creating || !selected || switching;
     chatRoot.hidden = Boolean(question);
     createRef.lock(creating);
     description.required = !createRef.file;
     chatRef.lock(blocked || running || submittingSteering);
-    input.readOnly = preparing;
     send.disabled = question ? !selected || answering || stopping || !questionAnswer()
-      : blocked || stopping || submittingSteering || (sending && !streamStarted) || !input.value.trim();
+      : blocked || stopping || submittingSteering || (sending && !streamStarted) || (!input.value.trim() && (!chatRef.file || running));
     choices.disabled = answering || stopping;
     send.querySelector("span")!.textContent = question ? (answering ? "提交中…" : "回复问题") : running ? "追加指令" : "发送";
     send.title = send.textContent?.trim() ?? "发送";
@@ -119,10 +117,10 @@ export function startWorkspace(preview?: Preview): void {
     stop.hidden = !running;
     stop.disabled = stopping;
     toggle.disabled = blocked || running || submittingSteering;
-    createButton.disabled = preparing || creating || running || switching || submittingSteering;
+    createButton.disabled = creating || running || switching || submittingSteering;
     remove.disabled = !selected || createButton.disabled;
     settings.disabled = !library || createButton.disabled;
-    worlds.disabled = preparing || !selected || creating || sending || switching || submittingSteering || stopping;
+    worlds.disabled = !selected || creating || sending || switching || submittingSteering || stopping;
     syncLibrary(worlds);
     login.hidden = mode !== "chat" || state?.status !== "no-model";
     login.disabled = blocked || running;
@@ -292,16 +290,14 @@ export function startWorkspace(preview?: Preview): void {
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => { if (creating) event.preventDefault(); });
   async function create(descriptionText: string) {
-    if (creating || !descriptionText.trim()) return;
+    if (creating || (!descriptionText.trim() && !createRef.file)) return;
     creating = true;
     description.disabled = cancel.disabled = submit.disabled = true;
     createStatus.textContent = "";
     controls();
     try {
-      const reference = await createRef.prepare(api);
-      createStatus.textContent = "正在配置工作区并生成世界说明，完成后将打开聊天。";
-      const response = await fetch(api, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ description: descriptionText.trim(), reference: reference?.job }) });
+      createStatus.textContent = "正在创建工作区…";
+      const response = await createRef.post(api, { description: descriptionText.trim() });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "创建世界失败。");
       worlds.add(new Option(result.id, result.id));
@@ -323,17 +319,10 @@ export function startWorkspace(preview?: Preview): void {
   createForm.addEventListener("submit", event => {
     event.preventDefault();
     if (!description.value.trim() && !createRef.file) { description.focus(); return; }
-    void create(description.value.trim() || "根据参考资料还原可编辑、可漫游的场景。");
+    void create(description.value.trim());
   });
-  function postMessage(id: string, action: "reply" | "opening" | "steer", message: string, reference?: Attachment, observation = preview?.observation()): Promise<Response> {
-    return fetch(`${api}/${id}/chat/${action}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: action === "opening" ? "开始创建世界" : message,
-        reference: reference && { job: reference.job, scope: reference.scope },
-        observation,
-      }),
-    });
+  function postMessage(id: string, action: "reply" | "opening" | "steer", message: string) {
+    return chatRef.post(api + "/" + id + "/chat/" + action, { message: action === "opening" ? "" : message }, action === "reply");
   }
 
   function restoreDraft(messages: string[]): void {
@@ -362,25 +351,7 @@ export function startWorkspace(preview?: Preview): void {
       return;
     }
     const id = selected;
-    const observation = preview?.observation();
-    let reference: Attachment | undefined;
-    if (!opening && chatRef.file) {
-      preparing = true;
-      feedback.textContent = "";
-      clearTimeout(polling);
-      chatLoad++;
-      controls();
-      try {
-        reference = await chatRef.prepare(api + "/" + id);
-        if (id !== selected) return;
-      } catch (error) {
-        feedback.textContent = error instanceof Error ? error.message : "参考资料处理失败。";
-        return;
-      } finally {
-        preparing = false;
-        controls();
-      }
-    }
+    const attachment = !opening && chatRef.file;
     sending = true;
     const finished = Promise.withResolvers<void>();
     streamDone = finished.promise;
@@ -393,7 +364,7 @@ export function startWorkspace(preview?: Preview): void {
     // 用工具调用 ID 将开始和结束事件更新到同一条记录。
     const tools = new Map<string, ReturnType<typeof appendTool>>();
     try {
-      const response = await postMessage(id, opening ? "opening" : "reply", message, reference, observation);
+      const response = await postMessage(id, opening ? "opening" : "reply", message);
       if (!response.ok || !response.body) {
         const { error } = await response.json() as { error?: string };
         throw new Error(error || "暂时无法发送消息。");
@@ -405,8 +376,8 @@ export function startWorkspace(preview?: Preview): void {
       for await (const record of events(response.body)) {
         if (!accepted && record.type !== "error") {
           accepted = true;
-          if (reference) chatRef.clear();
-          append({ role: "user", text: reference ? message + "\n\n" + reference.label : message });
+          if (attachment) chatRef.clear();
+          append({ role: "user", text: attachment ? message + "\n\n附件 · " + attachment.name : message });
           if (input.value.trim() === message) input.value = "";
         }
         if (!started && record.type !== "error" && record.type !== "done") {

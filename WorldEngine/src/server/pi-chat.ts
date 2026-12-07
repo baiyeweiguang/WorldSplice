@@ -65,7 +65,10 @@ function messageText(message: Pick<RpcMessage, "content">): string {
 }
 
 export function userText(text: string): string {
-  return text.replace(/\n\n\[WorldSplice observation\] \{[^\n]*\}$/, "").replace(/\n\n\[WorldSplice reference\] \{[^\n]*\}$/, "");
+  return text.replace(/\n\n\[WorldSplice observation\] \{[^\n]*\}$/, "").replace(/\n\n\[WorldSplice reference\] \{[^\n]*\}$/, "")
+    .replace(/\n\n\[Attachment\] (\{[^\n]*\})$/, (original, metadata) => {
+      try { return "\n\n附件 · " + JSON.parse(metadata).name; } catch { return original; }
+    });
 }
 
 /** 将 Pi 会话恢复为网页消息和工具记录，用户可见文本去掉附带的视口观察数据。 */
@@ -214,7 +217,7 @@ export function createPiChat(project: string, workspace: string, env: Record<str
         }
       }
       const unsubscribeQuestions = client.onExtensionUIRequest(request => {
-        if (!asking || active.signal.aborted || (request.method !== "input" && request.method !== "select")) return;
+        if (active.signal.aborted || (request.method !== "input" && request.method !== "select")) return;
         const question = { id: request.id, text: request.title, options: request.method === "select" ? request.options : undefined };
         pending = {
           question,
