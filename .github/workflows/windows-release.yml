@@ -69,13 +69,13 @@ jobs:
             exit 1
           fi
           cat >notes <<EOF
-          WorldAgent 现在通过 Anthropic Sandbox Runtime 编辑世界。Windows 便携包内置沙箱运行组件，聊天文件工具和 Pi 终端使用同一套工作区权限。
+          切换世界时，侧栏会重新读取最近打开的世界，保存在不同目录的项目可以直接来回切换。以图片或视频创建世界时，WorldAgent 先看 RGB 画面建立可编辑场景。配置观测服务后，可以在这个版本上用标定相机、深度和语义掩码检查并修正几何。
 
           1. 下载 **$zip**，完整解压到一个新文件夹。适用于 Windows x64，便携包未签名。
           2. 首次创建或编辑世界前，在解压目录打开 PowerShell，运行 \`.\WorldSplice.exe --setup-sandbox\` 并确认管理员授权。安装器将配置沙箱账户和出站网络规则。
           3. 双击 **WorldSplice.exe**，点「打开示例」即可试玩。要创建自己的世界，点「更换模型 → 添加提供方」登录，再点「创建世界」选择位置并描述场景。详情见 [使用指南](https://github.com/$GH_REPO/blob/$tag/README.md)。
 
-          包内包含 Pi、Node.js、Python 和 Pillow。联网模型需要自己的账号或 API Key，图片和视频重建需要另行配置观测服务。个人世界与登录信息保存在程序目录之外。附带 SHA-256 校验文件。
+          包内包含 Pi、Node.js、Python 和 Pillow。联网模型需要自己的账号或 API Key，视频抽帧工具已随包提供，观测服务按需配置。个人世界与登录信息保存在程序目录之外。附带 SHA-256 校验文件。
           EOF
           gh release create "$tag" --target "$GITHUB_SHA" --draft --title "WorldSplice $tag · Windows x64" --notes-file notes "$zip" "$zip.sha256"
           mkdir verify

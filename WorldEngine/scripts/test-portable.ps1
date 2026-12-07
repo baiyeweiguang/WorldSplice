@@ -8,6 +8,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [IO.Compression.ZipFile]::OpenRead($Zip)
 try {
   if (!$archive.GetEntry("WorldSplice.exe")) { throw "Missing root executable" }
+  $skill = 'resources/runtime/WorldAgent/skills/reference-to-world'
+  $paths = $archive.Entries.FullName.Replace('\','/')
+  foreach ($required in 'SKILL.md','calibrated-comparison.md','extension.ts','scripts/frames.mjs','scripts/score.mjs','node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe') {
+    if ($paths -notcontains "$skill/$required") { throw "Missing reference-to-world component: $required" }
+  }
   foreach ($entry in $archive.Entries) {
     $path = $entry.FullName.Replace('\','/') -replace '^\./',''
     if ($path -match '(^/|:|(^|/)\.\.(/|$))' -or $path -match '(^|/)(\.git|\.pi|\.codex|\.claude|\.scratch|harness-data|recent-worlds.json|auth.json|\.env)(/|$)' -or $path -match '^resources/runtime/worlds/' -or ($path -match '(^|/)\.worldsplice/' -and $path -notmatch '^resources/runtime/sample/')) { throw "Unexpected path $path" }
