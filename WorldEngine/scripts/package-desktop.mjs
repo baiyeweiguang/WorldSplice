@@ -16,7 +16,11 @@ const electron = require("electron");
 const version = require("../package.json").version;
 function copy(from, to) {
   fs.mkdirSync(path.dirname(to), { recursive: true });
-  fs.cpSync(from, to, { recursive: true, dereference: true });
+  fs.cpSync(from, to, {
+    recursive: true,
+    dereference: true,
+    filter: (source) => !/^\.env(?:\.|$)|~$/.test(path.basename(source)),
+  });
 }
 await build({
   entryPoints: ["src/desktop/main.ts"],
