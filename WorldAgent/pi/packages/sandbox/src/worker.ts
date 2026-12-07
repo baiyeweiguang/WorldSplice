@@ -7,6 +7,7 @@ import { accessSync, constants, existsSync, lstatSync, realpathSync } from "node
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Reply, Request, SandboxPolicy } from "./protocol.ts";
+import { replacementGrant } from "./windows-grant.ts";
 
 const windows = process.platform === "win32";
 const literal = (path: string) => ({ path, literal: true as const });
@@ -25,6 +26,7 @@ function existing(paths: string[]) {
 }
 
 let inputs: string | undefined;
+let renewGrant: ReturnType<typeof replacementGrant>;
 async function configure(policy: SandboxPolicy) {
 	if (relative(realpathSync.native(policy.cwd), realpathSync.native(process.cwd())) !== "") throw Error("Unexpected workspace");
 	const fsConfig = { denyRead: [] as ReturnType<typeof literal>[], allowRead: existing([...policy.read, ...policy.write]),
@@ -49,6 +51,7 @@ async function configure(policy: SandboxPolicy) {
 			if (existsSync(path)) fsConfig.allowRead.push(literal(realpathSync(path)));
 	}
 	await SandboxManager.initialize(config);
+	if (windows) renewGrant = replacementGrant(policy, fsConfig.allowWrite.map(entry => entry.path));
 	if (!windows) {
 		const deps = SandboxManager.checkDependencies(config.ripgrep);
 		if (deps.errors.length || deps.warnings.length) throw Error([...deps.errors, ...deps.warnings].join("\n"));
@@ -83,6 +86,9 @@ async function run(id: number, script: string, denyRead: string[]) {
 		}
 		const bootstrap = windows ? [
 			"$ErrorActionPreference='Stop'", "[Console]::InputEncoding=[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)",
+			// A native launch rejection and a user script may have identical stderr and exit codes.
+			// Emit a private protocol byte before executing any part of the script. Never replay a started script.
+			"[Console]::OpenStandardOutput().WriteByte(0)",
 			...env.map(([k,v]) => "$env:" + k + "=" + quote(v)),
 			"$ProgressPreference='SilentlyContinue'", "New-PSDrive -Name World -PSProvider FileSystem -Root ([Environment]::CurrentDirectory) | Out-Null", "Set-Location World:",
 			"& ([scriptblock]::Create([IO.File]::ReadAllText(" + quote(input!) + ")))", "if ($null -ne $LASTEXITCODE) { exit $LASTEXITCODE }",
@@ -93,16 +99,38 @@ async function run(id: number, script: string, denyRead: string[]) {
 		// Windows write roots persist between sessions. Foreign-world denies belong to this command only.
 		const restrictions = windows ? { filesystem: { denyRead: denyRead.filter(existsSync).map(literal), denyWrite: [], allowWrite: [] } } : undefined;
 		const { argv, env: outer } = await SandboxManager.wrapWithSandboxArgv(command, shell, restrictions, task.signal.signal, policy.cwd);
-		task.signal.signal.throwIfAborted();
-		const child = spawn(argv[0], argv.slice(1), { cwd: policy.cwd, env: outer, detached: !windows, windowsHide: true, stdio: "pipe" });
-		task.child = child;
-		for (const stream of ["stdout", "stderr"] as const)
-			child[stream].on("data", (bytes: Buffer) => send({ id, stream, bytes }));
-		child.stdin.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") child.kill(); });
-		child.stdin.end(windows ? undefined : script);
-		const code = await new Promise<number>((res, rej) => { child.once("error", rej); child.once("close", c => res(c ?? 1)); });
-		task.signal.signal.throwIfAborted();
-		send({ id, exitCode: code });
+		for (let attempt = 0; ; attempt++) {
+			task.signal.signal.throwIfAborted();
+			const child = spawn(argv[0], argv.slice(1), { cwd: policy.cwd, env: outer, detached: !windows, windowsHide: true, stdio: "pipe" });
+			task.child = child;
+			let started = !windows;
+			const earlyErrors: Buffer[] = [];
+			function flushErrors() {
+				for (const bytes of earlyErrors) send({ id, stream: "stderr", bytes });
+				earlyErrors.length = 0;
+			}
+			child.stdout.on("data", (bytes: Buffer) => {
+				if (!started) {
+					started = true;
+					flushErrors();
+					if (bytes[0] === 0) bytes = bytes.subarray(1);
+				}
+				if (bytes.length) send({ id, stream: "stdout", bytes });
+			});
+			child.stderr.on("data", (bytes: Buffer) => {
+				if (started) send({ id, stream: "stderr", bytes });
+				else earlyErrors.push(bytes);
+			});
+			child.stdin.on("error", (e: NodeJS.ErrnoException) => { if (e.code !== "EPIPE") child.kill(); });
+			child.stdin.end(windows ? undefined : script);
+			const code = await new Promise<number>((res, rej) => { child.once("error", rej); child.once("close", c => res(c ?? 1)); });
+			task.child = undefined;
+			task.signal.signal.throwIfAborted();
+			if (code && !started && attempt === 0 && await renewGrant?.(Buffer.concat(earlyErrors).toString())) continue;
+			flushErrors();
+			send({ id, exitCode: code });
+			break;
+		}
 	} catch (error) { send({ id, exitCode: 1, error: error instanceof Error ? error.message : String(error) }); }
 	finally { if (input) await rm(input, { force: true }); children.delete(id); if (!children.size) SandboxManager.cleanupAfterCommand(); }
 }

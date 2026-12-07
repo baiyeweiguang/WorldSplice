@@ -71,6 +71,7 @@ export {
   verifyWindowsWfpEgress,
   getWindowsSandboxUserStatus,
   getWindowsSandboxUserStatusAsync,
+  grantWindowsAclPersistent,
   getWindowsSandboxCaCert,
   windowsTrustCa,
   windowsTrustCaAsync,

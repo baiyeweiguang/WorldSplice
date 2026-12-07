@@ -177,7 +177,7 @@ async function assembleRuntime(dest) {
       seen.add(found);
       const moduleDest = path.join(dest, base, path.relative(root, found));
       if (name === "@worldsplice/pi-sandbox" || name === "@anthropic-ai/sandbox-runtime") {
-        const entries = name === "@worldsplice/pi-sandbox" ? ["package.json", "dist/index.js", "dist/protocol.js", "dist/worker.js"] : ["package.json", "dist"];
+        const entries = name === "@worldsplice/pi-sandbox" ? ["package.json", "dist/index.js", "dist/protocol.js", "dist/worker.js", "dist/windows-grant.js"] : ["package.json", "dist"];
         for (const entry of entries) copy(path.join(found, entry), path.join(moduleDest, entry));
         if (name === "@anthropic-ai/sandbox-runtime") {
           const helper = linux ? "vendor/seccomp/x64/apply-seccomp" : "vendor/srt-win/x64/srt-win.exe";

@@ -80,10 +80,11 @@ export async function saveMemoryMetadata(workspace: string, data: MemoryMetadata
 	await replaceMemoryFile(indexPath(workspace), `${JSON.stringify(data)}\n`);
 }
 
-export async function replaceMemoryFile(path: string, data: string) {
+export async function replaceMemoryFile(path: string, data: string, beforeRename?: (temporary: string) => Promise<void>) {
 	const temporary = `${path}.${randomUUID()}.tmp`;
 	try {
 		await writeFile(temporary, data, { flag: "wx", flush: true });
+		await beforeRename?.(temporary);
 		await rename(temporary, path);
 	} finally {
 		await rm(temporary, { force: true });

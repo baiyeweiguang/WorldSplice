@@ -33,9 +33,12 @@ export function worldPolicy(cwd: string, resources: string, project: string): Sa
 		cwd, denyRead: [...deny],
 		read: [...(windows ? [runtime] : []), skills, join(resources, "WorldEngine/src/coordinates"), ...["state.md", "state.json", "state.build.json", "state.init.json"].map(name => join(cwd, name))],
 		write: writable.map(name => join(cwd, name)),
+		replacedFile: { path: join(cwd, "WORLD.md"), receipt: designGrantReceipt(cwd) },
 		environment: windows ? { PATH: [runtime, join(runtime, "python"), join(process.env.SystemRoot!, "System32")].join(";"),
 			HOME: local, TEMP: join(local, "tmp"), TMP: join(local, "tmp"), WORLDSPLICE_PYTHON_PACKAGES: join(local, "python"),
 			PIP_CACHE_DIR: join(local, "cache"), NPM_CONFIG_CACHE: join(local, "cache"), WORLDSPLICE_SKILLS: skills } : { PATH: [join(local, "venv/bin"), dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
 			HOME: local, TMPDIR: join(local, "tmp"), XDG_CACHE_HOME: join(local, "cache"), LANG: "C.UTF-8", WORLDSPLICE_SKILLS: skills },
 	};
 }
+
+export const designGrantReceipt = (world: string) => join(world, ".pi", "world-memory", "design-grant");

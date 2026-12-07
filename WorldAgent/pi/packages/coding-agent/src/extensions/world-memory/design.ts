@@ -1,4 +1,5 @@
 import { pendingDescription } from "../world-init/link-review.ts";
+import { designGrantReceipt } from "../../core/world-workspace/policy.ts";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { z } from "zod";
@@ -22,6 +23,20 @@ async function optionalFile(path: string) {
 
 export function readDesign(workspace: string) {
 	return optionalFile(join(workspace, "WORLD.md"));
+}
+
+async function recordDesignReplacement(workspace: string, temporary: string) {
+	const identity = async (path: string) => {
+		const { dev, ino } = await lstat(path, { bigint: true });
+		return `${dev}:${ino}`;
+	};
+	const receipt = designGrantReceipt(workspace);
+	const [next, current, previous] = await Promise.all([
+		identity(temporary), identity(join(workspace, "WORLD.md")), optionalFile(receipt),
+	]);
+	// Keep the last committed identity valid if the upcoming rename fails or is interrupted.
+	const identities = previous?.split("\n").includes(current) ? [next, current] : [next];
+	await replaceMemoryFile(receipt, identities.join("\n"));
 }
 
 async function releaseEvidence(workspace: string, files: Record<string, string>) {
@@ -85,7 +100,10 @@ export async function refreshDesign(workspace: string, propose: DesignProposal, 
 		const latest = await snapshot();
 		abort.signal.throwIfAborted();
 		if (latest.fingerprint(latest.document) !== fingerprint(document)) return "superseded";
-		if (updated !== document) await replaceMemoryFile(join(workspace, "WORLD.md"), updated);
+		if (updated !== document) {
+			const beforeRename = process.platform === "win32" ? (temporary: string) => recordDesignReplacement(workspace, temporary) : undefined;
+			await replaceMemoryFile(join(workspace, "WORLD.md"), updated, beforeRename);
+		}
 		await replaceMemoryFile(marker, fingerprint(updated));
 	} finally {
 		await unlock();

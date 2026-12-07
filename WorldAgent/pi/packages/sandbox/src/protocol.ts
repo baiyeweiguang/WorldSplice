@@ -2,6 +2,8 @@ export interface SandboxPolicy {
 	cwd: string;
 	read: string[];
 	write: string[];
+	/** A host-owned receipt identifies the file committed by an atomic replacement. */
+	replacedFile?: { path: string; receipt: string };
 	denyRead: string[];
 	environment: Record<string, string>;
 }

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtempDisposable, readFile, realpath, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtempDisposable, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { join, resolve } from "node:path";
+import { join, resolve, toNamespacedPath } from "node:path";
 import { test } from "node:test";
 import { createWorkspaceOperations } from "../../coding-agent/src/core/tools/workspace-operations.ts";
 import { prepareWorldTools } from "../../coding-agent/src/core/world-workspace/toolchain.ts";
+import { refreshDesign } from "../../coding-agent/src/extensions/world-memory/design.ts";
 
 test("world tools enforce separate grants for two worlds with the same name", async () => {
   await using temp = await mkdtempDisposable(join(await realpath(tmpdir()), "worldsplice sandbox-"));
@@ -29,7 +30,7 @@ test("world tools enforce separate grants for two worlds with the same name", as
   const controller = new AbortController();
   async function prepare(world, project = root) {
     await mkdir(world, { recursive: true });
-    await writeFile(join(world, "WORLD.md"), "design");
+    await writeFile(join(world, "WORLD.md"), "Garden design");
     await writeFile(join(world, "state.md"), "memory");
     await prepareWorldTools(project, root, world, join(root, "records", String(worlds.indexOf(world))), controller.signal);
   }
@@ -39,6 +40,18 @@ test("world tools enforce separate grants for two worlds with the same name", as
   try {
     const draft = join(a, "game", "quoted '世界'.ts");
     await ops.write.writeFile(draft, "first draft");
+    const peer = createWorkspaceOperations(a, root, root);
+    try {
+      assert.equal((await peer.read.readFile(join(a, "WORLD.md"))).toString(), "Garden design");
+      await refreshDesign(a, async () => JSON.stringify({ status: "patch", edits: [{ before: "design", after: "with rain" }] }),
+        { requests: ["Add rain"], tools: [] });
+      // Both pre-existing Pi sessions keep working after the host atomically replaces WORLD.md.
+      const [design] = await Promise.all([peer.read.readFile(join(a, "WORLD.md")), ops.edit.writeFile(draft, "rain")]);
+      assert.equal(design.toString(), "Garden with rain");
+    } finally {
+      await peer.close();
+    }
+    assert.equal(await readFile(draft, "utf8"), "rain");
     // Register a second world after the first Pi sandbox is already running.
     await prepare(b, join(root, "second-library"));
     await ops.edit.writeFile(draft, "next draft");
@@ -64,8 +77,20 @@ test("world tools enforce separate grants for two worlds with the same name", as
     assert.equal(result.exitCode, 0, Buffer.concat(output).toString());
     assert.equal(await readFile(join(a, "output/result"), "utf8"), "ok");
     assert.equal((await ops.shell.exec("exit 17", a, options)).exitCode, 17);
-    assert.equal(await readFile(join(b, "WORLD.md"), "utf8"), "design");
+    assert.equal(await readFile(join(b, "WORLD.md"), "utf8"), "Garden design");
     assert.equal(await readFile(join(a, "state.md"), "utf8"), "memory");
+    if (win) {
+      // A user script can print a native-looking error after performing a side effect.
+      const message = `write root '${toNamespacedPath(join(a, "WORLD.md"))}' has no persistent grant recorded for it`;
+      const command = "[IO.File]::AppendAllText('output/count', 'x'); [Console]::Error.WriteLine('" +
+        message.replaceAll("'", "''") + "'); exit 1";
+      assert.equal((await ops.shell.exec(command, a, options)).exitCode, 1);
+      assert.equal(await readFile(join(a, "output/count"), "utf8"), "x");
+      const other = join(a, "unrelated.tmp");
+      await writeFile(other, "not a memory update");
+      await rename(other, join(a, "WORLD.md"));
+      await assert.rejects(ops.read.readFile(draft), /no persistent grant recorded/);
+    }
   } finally {
     await ops.close();
   }
