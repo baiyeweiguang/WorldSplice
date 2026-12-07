@@ -23,21 +23,6 @@ export function Dialogs() {
           </div>
         </form>
       </dialog>
-      <dialog id="root-dialog" aria-labelledby="root-title">
-        <form id="root-form">
-          <h2 id="root-title">世界根目录</h2>
-          <label htmlFor="root-path">本机绝对路径</label>
-          <input id="root-path" type="text" required />
-          <p>保存后显示此目录下的世界。已有世界保留在原位置。</p>
-          <p id="root-error" role="alert"></p>
-          <div className="reset-approval-actions">
-            <button id="root-cancel" type="button">
-              取消
-            </button>
-            <button type="submit">保存</button>
-          </div>
-        </form>
-      </dialog>
       <dialog id="reset-approval" aria-labelledby="reset-approval-title">
         <form method="dialog">
           <h2 id="reset-approval-title">允许 Agent 重置世界？</h2>

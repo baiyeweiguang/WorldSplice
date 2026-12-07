@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BookCheck } from "lucide-react";
 import { worldSocketUrl, type MemoryNotice } from "../protocol.ts";
-import { watchLibrary, librarySnapshot } from "./library.ts";
+import { watchCurrentWorld, currentWorld } from "./current-world.ts";
 
 export function MemoryStatus() {
-  const { selected } = useSyncExternalStore(watchLibrary, librarySnapshot);
+  const selected = useSyncExternalStore(watchCurrentWorld, currentWorld);
   return selected ? <LastUpdate key={selected} world={selected} /> : null;
 }
 

@@ -40,7 +40,7 @@ if(peerFixture)Object.assign(process.env,{WORLDSPLICE_RENDER_PROFILE:"alaya",ALA
   ALAYA_PROMPT:"daylight",ALAYA_STREAM_URL:peerFixture.url});
 const server=await createServer({root:resolve("src/browser"),configFile:false,cacheDir:join(temp.path,"vite"),
   optimizeDeps:browserDeps,
-  plugins:[agentApi(join(temp.path,"WorldEngine"),()=>token)],logLevel:"error",
+  plugins:[agentApi(join(temp.path,"WorldEngine"),()=>token,undefined,dir)],logLevel:"error",
   server:{host:"127.0.0.1",port:0,hmr:false,fs:{allow:[resolve("."),temp.path]}}});
 let browser,subscriber;
 try {
@@ -114,7 +114,7 @@ try {
   viewer.on("websocket",peer=>{if(peer.url()===streamUrl)subscriptions++;});
   await viewer.goto(viewerUrl);
   await viewer.waitForFunction(()=>!document.querySelector("#gbuffer-connect").disabled);
-  assert.equal(await viewer.locator("#gbuffer-world").inputValue(),"falling-ball");
+  assert.equal(await viewer.locator("#gbuffer-world").textContent(),"falling-ball");
   assert.equal(await viewer.locator("#gbuffer-status").textContent(),"未连接");
   assert.equal(subscriptions,0,"Opening the viewer must not subscribe");
   const subscription=viewer.waitForEvent("websocket",peer=>peer.url()===streamUrl);

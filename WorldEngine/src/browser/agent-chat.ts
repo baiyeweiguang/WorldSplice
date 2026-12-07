@@ -1,4 +1,4 @@
-import {syncLibrary} from "./ui/library.ts";
+import {setCurrentWorld} from "./ui/current-world.ts";
 import {append,appendTool,renderMessages} from "./ui/conversation.ts";
 import { referenceAttachment } from "./reference-attachment.ts";
 import { MAX_CHAT_LENGTH, WORLD_API,  type ChatEvent,  type ChatQuestion, type ChatStatus } from "./protocol.ts";
@@ -32,8 +32,7 @@ export function startWorkspace(preview?: Preview): void {
   const panel = document.querySelector<HTMLElement>("#agent-panel")!;
   const chatPane = document.querySelector<HTMLDivElement>("#chat-pane")!;
   const terminalPane = document.querySelector<HTMLDivElement>("#terminal-pane")!;
-  const worldPicker = document.querySelector<HTMLLabelElement>("#world-picker")!;
-  const worlds = document.querySelector<HTMLSelectElement>("#world-select")!;
+  const heading = document.querySelector<HTMLOutputElement>("#current-world")!;
   const createButton = document.querySelector<HTMLButtonElement>("#new-world")!;
   const dialog = document.querySelector<HTMLDialogElement>("#create-world")!;
   const description = document.querySelector<HTMLTextAreaElement>("#world-description")!;
@@ -41,13 +40,10 @@ export function startWorkspace(preview?: Preview): void {
   const createStatus = document.querySelector<HTMLElement>("#create-status")!;
   const cancel = document.querySelector<HTMLButtonElement>("#create-cancel")!;
   const submit = document.querySelector<HTMLButtonElement>("#create-submit")!;
-  const remove = document.querySelector<HTMLButtonElement>("#delete-world")!;
   const settings = document.querySelector<HTMLButtonElement>("#world-settings")!;
-  const rootDialog = document.querySelector<HTMLDialogElement>("#root-dialog")!;
-  const rootPath = document.querySelector<HTMLInputElement>("#root-path")!;
-  const rootError = document.querySelector<HTMLElement>("#root-error")!;
-  let library = "";
-  let single=false;const desktop=(window as Window & {worldDesktop?:{home(create?:boolean):Promise<void>}}).worldDesktop;const home=(create=false)=>void desktop?.home(create).catch(e=>{status.textContent=String(e)});
+  let workspacePath = "";
+  let pending = false;
+  const desktop=window.worldDesktop;const home=(create=false)=>void desktop?.home(create).catch(e=>{status.textContent=String(e)});
   let creating = false;
   description.maxLength = MAX_CHAT_LENGTH;
   const status = document.querySelector<HTMLParagraphElement>("#agent-status")!;
@@ -117,11 +113,9 @@ export function startWorkspace(preview?: Preview): void {
     stop.hidden = !running;
     stop.disabled = stopping;
     toggle.disabled = blocked || running || submittingSteering;
-    createButton.disabled = creating || running || switching || submittingSteering;
-    remove.disabled = !selected || createButton.disabled;
-    settings.disabled = !library || createButton.disabled;
-    worlds.disabled = !selected || creating || sending || switching || submittingSteering || stopping;
-    syncLibrary(worlds);
+    createButton.disabled = (!desktop && !pending) || creating || running || switching || submittingSteering;
+    settings.disabled = !desktop || creating || switching;
+
     login.hidden = mode !== "chat" || state?.status !== "no-model";
     login.disabled = blocked || running;
     toggle.querySelector("span")!.textContent = mode === "chat" ? "Pi 终端" : "返回聊天";
@@ -270,7 +264,9 @@ export function startWorkspace(preview?: Preview): void {
     selected = id;
     feedback.textContent = "";
     renderMessages([]);
-    worldPath.title = worldPath.textContent = [library, id].join(library.includes("\\") ? "\\" : "/");
+    worldPath.title = worldPath.textContent = workspacePath;
+    heading.value = id;
+    setCurrentWorld(id);
     const url = new URL(location.href);
     url.searchParams.set("world", id);
     history.replaceState(null, "", url);
@@ -285,8 +281,8 @@ export function startWorkspace(preview?: Preview): void {
     createStatus.textContent = "";
     dialog.showModal();
   }
-  createButton.addEventListener("click",()=>single&&selected?document.querySelector<HTMLDialogElement>("#world-folder")?.showModal():openCreate());
-  dialog.addEventListener("close",()=>{if(single&&!selected&&!creating)home()});
+  createButton.addEventListener("click",()=>selected?document.querySelector<HTMLDialogElement>("#world-folder")?.showModal():openCreate());
+  dialog.addEventListener("close",()=>{if(desktop&&!selected&&!creating)home()});
   cancel.addEventListener("click", () => dialog.close());
   dialog.addEventListener("cancel", event => { if (creating) event.preventDefault(); });
   async function create(descriptionText: string) {
@@ -300,9 +296,7 @@ export function startWorkspace(preview?: Preview): void {
       const response = await createRef.post(api, { description: descriptionText.trim() });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "创建世界失败。");
-      worlds.add(new Option(result.id, result.id));
-      worlds.value = result.id;
-      worldPicker.hidden = false;
+      pending = false;
       dialog.close();
       description.value = "";
       createRef.clear();
@@ -551,33 +545,7 @@ export function startWorkspace(preview?: Preview): void {
     event.preventDefault();
     form.requestSubmit();
   });
-  settings.addEventListener("click", () => {
-    if(single)return home();
-    rootPath.value = library;
-    rootError.textContent = "";
-    rootDialog.showModal();
-  });
-  document.querySelector("#root-cancel")!.addEventListener("click", () => rootDialog.close());
-  async function updateLibrary(url: string, method: string, next?: string) {
-    const response = await fetch(url, {method, headers:{"Content-Type":"application/json"}, body:JSON.stringify({root:library, next})});
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "更新世界目录失败。");
-    const locationUrl = new URL(location.href);
-    locationUrl.searchParams.delete("world");
-    location.replace(locationUrl);
-  }
-  document.querySelector("#root-form")!.addEventListener("submit", async event => {
-    event.preventDefault();
-    try { await updateLibrary(api + "/settings/root", "PUT", rootPath.value.trim()); }
-    catch (error) { rootError.textContent = String(error); }
-  });
-  remove.addEventListener("click", async () => {
-    if (!selected || !confirm("永久删除世界「" + selected + "」及其文件和聊天记录？\n" + worldPath.textContent)) return;
-    remove.disabled = true;
-    try { await updateLibrary(api + "/" + selected, "DELETE"); }
-    catch (error) { feedback.textContent = String(error); controls(); }
-  });
-  worlds.addEventListener("change", () => selectWorld(worlds.value));
+  settings.addEventListener("click", () => home());
   login.addEventListener("click", () => void switchMode("/login"));
   toggle.addEventListener("click", () => void switchMode());
   document.addEventListener("keydown", (event) => {
@@ -590,28 +558,14 @@ export function startWorkspace(preview?: Preview): void {
   void (async () => {
     controls();
     try {
-      const config = await fetch(api + "/settings/root");
-      if(config.ok){
-        const info=await config.json();library=info.root;single=info.singleWorld===true;
-        if(single){
-          document.body.classList.add("single-world");
-          settings.querySelector("span")!.textContent="切换世界";
-          settings.removeAttribute("aria-haspopup");
-          if(info.create){controls();openCreate();return;}
-        }
-      }
-      controls();
       const response = await fetch(api);
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) {
-        throw new Error("请通过 npm run dev 打开本机预览。");
-      }
-      const ids = await response.json() as string[];
-      if (!ids.length) throw new Error("未找到世界工作区。");
-      worlds.replaceChildren(...ids.map((id) => new Option(id, id)));
-      const requested = new URLSearchParams(location.search).get("world");
-      worlds.value = requested && ids.includes(requested) ? requested : ids[0];
-      worldPicker.hidden = false;
-      selectWorld(worlds.value);
+      if (!response.ok) throw new Error("请先打开一个世界文件夹。");
+      const info = await response.json();
+      workspacePath = info.path;
+      pending = info.pending;
+      controls();
+      if (pending) openCreate();
+      else selectWorld(info.id);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "无法打开世界。";
       void preview?.selectWorld();

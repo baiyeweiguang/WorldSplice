@@ -6,7 +6,7 @@ import { folderError } from "../world/folder-name.ts";
 import { app, BrowserWindow, Menu, ipcMain, dialog, shell, session } from "electron";
 import { existsSync, mkdirSync, appendFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, delimiter, join, resolve } from "node:path";
+import { basename, dirname, delimiter, join, relative, resolve } from "node:path";
 import { launch } from "./host-process.ts";
 import { InvalidWorld, projectStore, type Project } from "./projects.ts";
 import { pathToFileURL } from "node:url";
@@ -43,8 +43,10 @@ function check(event: Electron.IpcMainInvokeEvent) {
     throw Error("Invalid project page");
 }
 ipcMain.handle("projects:list", (event) => {
-  check(event);
-  return { items: store.recent().map(({ id, name, root }) => ({ id, name, root })), dev };
+  requirePage(event);
+  const items = store.recent();
+  const root = active && !active.pending ? active.path : undefined;
+  return { items, dev, selected: root && items.find(item => !relative(root, item.root))?.id };
 });
 ipcMain.handle("projects:open", async (event, id: unknown) => {
   check(event);
@@ -76,6 +78,13 @@ ipcMain.handle("projects:open", async (event, id: unknown) => {
     switching = false;
   }
 });
+ipcMain.handle("world:open-recent", async (event, id: unknown) => {
+  requirePage(event);
+  if (!host || !origin) throw Error("Invalid workspace");
+  const entry = store.recent().find(item => item.id === id);
+  if (!entry) return "最近世界记录已变化，请重新选择。";
+  await projects(store.folder(entry.root));
+});
 ipcMain.handle("world:home", async (event, create) => {
   if (
     !origin ||
@@ -87,8 +96,8 @@ ipcMain.handle("world:home", async (event, create) => {
   await projects();
 });
 function record(project?: Project) {
-  if (!project?.world) return true;
-  const path = join(project.parent, project.world);
+  if (!project || project.pending) return true;
+  const path = project.path;
   if (!existsSync(path)) return true;
   try {
     store.remember(path);
@@ -164,8 +173,8 @@ ipcMain.handle("folder:begin", async (event, parent: unknown, name: unknown) => 
   if (switching || quitting || recovering) return "工作区正在切换，请稍后再试。";
   if (!chosen || chosen !== parent) return "请重新选择存放位置。";
   if (typeof name !== "string" || folderError(name)) return "文件夹名称无效。";
-  const next = { ...store.parent(chosen), folderName: name };
-  if (existsSync(join(next.parent, name))) return "此位置已有同名文件或文件夹，请更改名称或位置。";
+  const next = store.target(chosen, name);
+  if (existsSync(next.path)) return "此位置已有同名文件或文件夹，请更改名称或位置。";
   if (origin) return projects(next);
   switching = true;
   active = next;
@@ -344,8 +353,8 @@ async function start() {
       () => void recover("本地服务意外退出"),
       project,
       (id) => {
-        if (active === project && !project.world && project.parent) {
-          project.world = id;
+        if (active === project && project.pending && basename(project.path) === id) {
+          project.pending = false;
           record(project);
         }
       },
@@ -418,25 +427,25 @@ else {
         headers["X-WorldSplice-Desktop"] = secret;
       cb({ requestHeaders: headers });
     });
-    if (process.env.WORLDSPLICE_DATA_HOME)
-      active = { data: resolve(process.env.WORLDSPLICE_DATA_HOME), parent: "", world: "" };
+    if (process.env.WORLDSPLICE_WORLD_PATH) {
+      active = store.folder(resolve(process.env.WORLDSPLICE_WORLD_PATH));
+      if (process.env.WORLDSPLICE_DATA_HOME) active.data = resolve(process.env.WORLDSPLICE_DATA_HOME);
+    }
     main = window(true);
     let unsubscribe: (() => void) | undefined;
     const report = (e: unknown) => console.warn("History watcher unavailable", e);
-    main.webContents.on("did-navigate", () => {
-      unsubscribe?.();
-      unsubscribe = undefined;
-      if (main.webContents.getURL() === pathToFileURL(page).href) {
-        try {
-          unsubscribe = store.subscribe(() => {
-            if (!main.isDestroyed() && main.webContents.getURL() === pathToFileURL(page).href)
-              main.webContents.send("projects:changed");
-          }, report);
-        } catch (e) {
-          report(e);
-        }
-      }
-    });
+    function showsHistory() {
+      if (main.isDestroyed()) return false;
+      const url = main.webContents.getURL();
+      return url === pathToFileURL(page).href || Boolean(origin && url && new URL(url).origin === origin);
+    }
+    try {
+      unsubscribe = store.subscribe(() => {
+        if (showsHistory()) main.webContents.send("projects:changed");
+      }, report);
+    } catch (error) {
+      report(error);
+    }
     main.on("closed", () => unsubscribe?.());
     main.on("close", (e) => {
       if (!closed) {

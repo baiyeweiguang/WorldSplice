@@ -237,15 +237,12 @@ nav p {
 #drawer-toggle {
   margin-left: auto;
 }
-#world-select {
+#current-world {
   background: transparent;
   border: 0;
   font-size: 15px;
   font-weight: 600;
   padding-left: 0;
-}
-#world-picker {
-  min-width: 0;
 }
 .options {
   position: relative;
@@ -1185,7 +1182,17 @@ dialog h2 {
   font-size: 11px;
 }
 
-.single-world #delete-world,.single-world #library .search,.single-world .library-title{display:none}
+.world-location {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--sub);
+}
 
 .web-reference-gallery {
   display: flex;

@@ -1,19 +1,10 @@
 import { ModelCard } from "../browser/ui/ModelCard.tsx";
 import { WorldFolderCard, showWorldFolder } from "../browser/ui/WorldFolderCard.tsx";
-import { useState, useEffect } from "react";
+import { useRecentProjects } from "../browser/ui/recent-projects.ts";
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { FolderOpen, Folder, Plus, ChevronRight } from "lucide-react";
 import "./projects.css";
-type Entry = { name: string; root: string; id: string };
-declare global {
-  interface Window {
-    projects: {
-      subscribe(fn: () => void): () => void;
-      list(): Promise<{ items: Entry[]; dev: boolean }>;
-      open(id: string): Promise<string | undefined>;
-    };
-  }
-}
 function displayPath(root: string) {
   if (root.length <= 44) return root;
   const parts = root.split(/[/\\]/);
@@ -22,34 +13,8 @@ function displayPath(root: string) {
   return parts[0] + " / … / " + suffix;
 }
 function Projects() {
-  const [items, setItems] = useState<Entry[]>([]),
-    [dev, setDev] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  useEffect(() => {
-    let generation = 0;
-    const message = "无法读取最近世界，请检查 recent-worlds.json。";
-    const refresh = async () => {
-      const id = ++generation;
-      try {
-        const r = await window.projects.list();
-        if (id !== generation) return;
-        setItems(r.items);
-        setDev(r.dev);
-        setError((e) => (e === message ? "" : e));
-      } catch {
-        if (id === generation) setError(message);
-      }
-    };
-    const off = window.projects.subscribe(refresh);
-    window.addEventListener("focus", refresh);
-    void refresh();
-    return () => {
-      generation++;
-      off();
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
+  const { items, dev, error: historyError } = useRecentProjects(window.projects);
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function open(id: string) {
     setBusy(true);
     setError("");
@@ -108,7 +73,7 @@ function Projects() {
             ))}
           </aside>
         )}
-        {error && <p role="alert">{error}</p>}
+        {(error || historyError) && <p role="alert">{error || historyError}</p>}
       </section>
     </main>
   );

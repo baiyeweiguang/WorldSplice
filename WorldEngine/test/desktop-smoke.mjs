@@ -29,6 +29,7 @@ const args = [...(dev ? [devApp] : []), "--user-data-dir=" + join(temp.path, "pr
       ? {}
       : { WORLDSPLICE_HOME: join(temp.path, ".worldsplice") }),
     WORLDSPLICE_DATA_HOME: temp.path,
+    WORLDSPLICE_WORLD_PATH: world,
   };
 for (const key of Object.keys(env)) if (key.toLowerCase() === "path") delete env[key];
 env.PATH = process.platform === "win32" ? process.env.SystemRoot + "\\System32;" + process.env.SystemRoot : "/usr/bin:/bin";
@@ -43,7 +44,7 @@ try {
   await page.waitForFunction(
     () =>
       !document.querySelector("#play")?.disabled &&
-      document.querySelector("#world-select")?.value === "sample",
+      document.querySelector("#current-world")?.value === "sample",
   );
   console.log("legacy world loaded", url);
   const second = spawn(exe, args, { env, cwd: temp.path });
@@ -84,7 +85,13 @@ try {
   console.log("terminal", await page.locator("#terminal-status").innerText());
   if (process.env.DESKTOP_TEST_CREATE) {
     await page.locator("#agent-toggle").click();
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({ filePaths: [path] });
+    }, temp.path);
     await page.locator("#new-world").click();
+    await page.locator("#wf-name").fill("desktop-link");
+    await page.locator("#wf-location").click();
+    await page.locator("#world-folder button[type=submit]").click();
     await page
       .locator("#world-description")
       .fill(
@@ -100,7 +107,7 @@ try {
     assert.ok(res.ok(), JSON.stringify(data));
     console.log("created", data.id);
     await page.locator('input[value="确认按此方案继续"]').check({ timeout: 140000 });
-    const doc = join(temp.path, "worlds", data.id, "WORLD.md");
+    const doc = join(temp.path, data.id, "WORLD.md");
     const draft = await page.locator("#agent-question-text").textContent();
     await page.locator("#agent-send").click();
     for (let i = 0; i < 80 && !(await readFile(doc, "utf8")).startsWith(draft); i++)

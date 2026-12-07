@@ -24,12 +24,12 @@ try {
     );
     const messages = [];
     let rejectUpload = false;
+    let workspace = { id: "b", path: "/fixture/b", pending: false };
     await page.route("**/api/worlds**", async (route) => {
       const req = route.request(),
         path = new URL(req.url()).pathname.slice("/api/worlds".length);
       const reply = (json) => route.fulfill({ json });
-      if (path === "/settings/root") return reply({ root: "fixture" });
-      if (!path && req.method() === "GET") return reply(["a", "b"]);
+      if (!path && req.method() === "GET") return reply(workspace);
       if (path.endsWith("/chat/status"))
         return reply({ status: "ready", model: "test/vision", messages: [] });
       if (req.method() === "POST") {
@@ -43,11 +43,14 @@ try {
       }
       return route.abort();
     });
-    await page.goto("http://127.0.0.1:" + server.httpServer.address().port + "/?capture=1");
-    await page.evaluate(async () => {
-      const { startWorkspace } = await import("/agent-chat.ts");
-      startWorkspace();
-    });
+    const openWorkspace = async () => {
+      await page.goto("http://127.0.0.1:" + server.httpServer.address().port + "/?capture=1");
+      await page.evaluate(async () => {
+        const { startWorkspace } = await import("/agent-chat.ts");
+        startWorkspace();
+      });
+    };
+    await openWorkspace();
     const loc = (s) => page.locator(s);
     const choose = (root, name) =>
       loc(root + " input").setInputFiles({
@@ -61,11 +64,7 @@ try {
     assert.ok(await loc(".brand img").evaluate((img) => img.complete && img.naturalWidth > 0));
     const chat = "#chat-reference",
       create = "#create-reference";
-    await loc(".search input").fill("b");
-    assert.equal(await loc("nav button").count(), 1);
-    await loc("nav button").click();
-    assert.equal(await loc("#world-select").inputValue(), "b");
-    await loc(".search input").fill("");
+    await page.waitForFunction(() => document.querySelector("#current-world").value === "b");
     await loc("#library-toggle").click();
     assert.equal(await loc(".sidebar").isVisible(), false);
     await loc("#library-toggle").click();
@@ -93,15 +92,18 @@ try {
     await page.setViewportSize({ width: 390, height: 800 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.setViewportSize({ width: 1280, height: 800 });
-    await loc("#new-world").click();
+    workspace = { id: "new", path: "/other/new", pending: true };
+    await openWorkspace();
     await choose(create, "office.mp4");
     const prompt = "从参考视频重建房间，支持第一人称漫游";
     await loc("#world-description").fill(prompt);
     await loc("#create-submit").click();
-    await page.waitForFunction(() => document.querySelector("#world-select").value === "new");
+    await page.waitForFunction(() => document.querySelector("#current-world").value === "new");
     assert.deepEqual(messages, [{ path: "", message: { description: prompt }, filename: "office.mp4", type: "video/mp4", bytes: "fixture" }]);
     await choose(chat, "photo.jpg");
-    await loc("#world-select").selectOption("b");
+    workspace = { id: "b", path: "/fixture/b", pending: false };
+    await openWorkspace();
+    await page.waitForFunction(() => document.querySelector("#current-world").value === "b");
     assert.equal(await loc(chat + " .reference-card").isVisible(), false);
     await choose(chat, "other.jpg");
     await loc("#agent-input").fill("增加桌子");

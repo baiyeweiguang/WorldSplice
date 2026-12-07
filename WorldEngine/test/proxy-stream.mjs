@@ -30,7 +30,7 @@ await writeFile(join(workspace,"state.json"),JSON.stringify(initial));
 await writeFile(join(workspace,"WORLD.md"),"# Proxy fixture");
 process.env.WORLDSPLICE_RENDER_PROFILE="preview";
 const server=await createServer({configFile:false,root:resolve("src/browser"),cacheDir:join(temp.path,"vite"),
-  plugins:[agentApi(join(temp.path,"WorldEngine"),()=>token)],optimizeDeps:browserDeps,logLevel:"error",
+  plugins:[agentApi(join(temp.path,"WorldEngine"),()=>token,undefined,workspace)],optimizeDeps:browserDeps,logLevel:"error",
   server:{host:"127.0.0.1",port:0,fs:{allow:[resolve("."),temp.path]},hmr:false}});
 const subscribers=[];
 let browser;

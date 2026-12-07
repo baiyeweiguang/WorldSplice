@@ -13,9 +13,7 @@ export function Monitor() {
         </Heading>
         <form id="gbuffer-subscribe" className="gbuffer-subscribe">
           <label htmlFor="gbuffer-world">世界</label>
-          <select id="gbuffer-world" disabled>
-            <option value="">加载中…</option>
-          </select>
+          <output id="gbuffer-world" />
           <button id="gbuffer-connect" type="submit" disabled>
             连接
           </button>

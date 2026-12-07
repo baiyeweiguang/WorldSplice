@@ -92,7 +92,8 @@ try {
   assert.equal(result.id, "garden", JSON.stringify(result));
   const world = join(parent, "garden");
   assert.match(await readFile(join(world, "WORLD.md"), "utf8"), /建一座可以漫游的庭院。/);
-  await page.waitForFunction(() => document.querySelector("#world-select")?.value === "garden");
+  await page.waitForFunction(() => document.querySelector("#current-world")?.value === "garden");
+  await page.getByRole("navigation", {name: "最近世界"}).getByRole("button", {name: "garden", current: "page"}).waitFor();
   assert.ok(JSON.parse(await readFile(join(world, ".worldsplice/revisions.json"), "utf8")));
   const recent = JSON.parse(await readFile(join(user, "recent-worlds.json"), "utf8"));
   assert.equal(recent.worlds[0].toLowerCase(), world.toLowerCase());

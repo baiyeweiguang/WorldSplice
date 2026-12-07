@@ -1,17 +1,17 @@
 import {WorldFolderCard} from "./WorldFolderCard.tsx";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   PanelRight,
   PanelLeft,
   SquarePen,
   Settings2,
-  Trash2,
   Box,
   Search,
   ChevronRight,
   Ellipsis,
 } from "lucide-react";
-import { watchLibrary, librarySnapshot, openWorld } from "./library.ts";
+import { useRecentProjects } from "./recent-projects.ts";
+
 function Brand() {
   return (
     <div className="brand">
@@ -48,9 +48,26 @@ export function Heading({
   );
 }
 function WorldList() {
-  const { ids, selected, disabled } = useSyncExternalStore(watchLibrary, librarySnapshot);
+  const desktop = window.worldDesktop;
+  const history = useRecentProjects(desktop);
   const [query, set] = useState("");
-  const results = ids.filter((id) => id.toLowerCase().includes(query.trim().toLowerCase()));
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState("");
+  if (!desktop) return null;
+  const { items, selected } = history;
+  const results = items.filter(item => (item.name + " " + item.root).toLowerCase().includes(query.trim().toLowerCase()));
+  async function open(id: string) {
+    if (!desktop || switching || id === selected) return;
+    setSwitching(true);
+    setError("");
+    try {
+      setError(await desktop.openRecent(id) || "");
+    } catch {
+      setError("无法打开这个世界，请检查文件夹是否存在。");
+    } finally {
+      setSwitching(false);
+    }
+  }
   return (
     <>
       <label className="search">
@@ -63,22 +80,23 @@ function WorldList() {
           onChange={(e) => set(e.target.value)}
         />
       </label>
-      <nav aria-label="世界库">
+      <nav aria-label="最近世界">
         <div className="library-title">
-          世界库 <small>{ids.length}</small>
+          最近世界 <small>{items.length}</small>
         </div>
-        {results.map((id) => (
+        {results.map(({id, name, root}) => (
           <button
             key={id}
-            disabled={disabled}
-            onClick={() => openWorld(id)}
+            disabled={switching}
+            onClick={() => void open(id)}
             aria-current={id === selected ? "page" : undefined}
-            title={id}
+            title={root || name}
           >
             <Box />
-            <span>{id}</span>
+            <span>{name}{root && items.some(item => item.id !== id && item.name === name) && <small className="world-location">{root}</small>}</span>
           </button>
         ))}
+        {(error || history.error) && <p role="alert">{error || history.error}</p>}
         {query && !results.length && <p>没有匹配的世界</p>}
       </nav>
     </>
@@ -93,9 +111,9 @@ export function Sidebar() {
         <span>创建世界</span>
       </button>
       <WorldList />
-      <button id="world-settings" type="button" aria-haspopup="dialog" disabled>
+      <button id="world-settings" type="button" disabled>
         <Settings2 />
-        <span>根目录设置</span>
+        <span>切换世界</span>
       </button>
     </aside></>
   );
@@ -104,7 +122,7 @@ function PanelButton({ side }: { side: "left" | "right" }) {
   const [open, set] = useState(true),
     isLeft = side === "left",
     Icon = isLeft ? PanelLeft : PanelRight;
-  const label = (open ? "收起" : "展开") + (isLeft ? "世界库" : "对话");
+  const label = (open ? "收起" : "展开") + (isLeft ? "最近世界" : "对话");
   return (
     <button
       id={isLeft ? "library-toggle" : "drawer-toggle"}
@@ -127,9 +145,7 @@ export function WorkspaceHeading() {
       <PanelButton side="left" />
       <span>工作区</span>
       <ChevronRight />
-      <label id="world-picker" hidden>
-        <select aria-label="选择世界" id="world-select" disabled />
-      </label>
+      <output id="current-world" aria-label="当前世界" />
       <details
         className="options"
         onBlur={(e) => {
@@ -147,10 +163,6 @@ export function WorkspaceHeading() {
         </summary>
         <div>
           <p id="agent-world-path" />
-          <button type="button" id="delete-world" disabled>
-            <Trash2 />
-            删除世界
-          </button>
         </div>
       </details>
       <PanelButton side="right" />

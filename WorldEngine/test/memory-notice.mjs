@@ -13,11 +13,8 @@ import { emptyMemory } from "../../WorldAgent/pi/packages/coding-agent/dist/exte
 
 await using temp = await mkdtempDisposable(join(tmpdir(), "worldsplice-memory-"));
 const world = join(temp.path, "worlds", "garden");
-for (const id of ["garden", "studio"]) {
-  const dir = join(temp.path, "worlds", id);
-  await mkdir(join(dir, ".worldsplice"), { recursive: true });
-  await writeFile(join(dir, ".worldsplice/revisions.json"), "{}");
-}
+await mkdir(join(world, ".worldsplice"), { recursive: true });
+await writeFile(join(world, ".worldsplice/revisions.json"), "{}");
 const source = join(world, "game/client.ts");
 await mkdir(join(world, "game"));
 await writeFile(
@@ -33,7 +30,7 @@ const server = await createServer({
   configFile: false,
   root: resolve(import.meta.dirname, "../src/browser"),
   cacheDir: join(temp.path, "vite"),
-  plugins: [agentApi(join(temp.path, "WorldEngine"))],
+  plugins: [agentApi(join(temp.path, "WorldEngine"), undefined, undefined, world)],
   optimizeDeps: browserDeps,
   server: { host: "127.0.0.1", port: 0, hmr: false },
 });
@@ -118,13 +115,9 @@ try {
   const second = await stamp();
   assert.ok(second > first);
   await shown(second);
-  await page.locator("#world-select").selectOption("studio");
-  await time.waitFor({ state: "detached" });
-  await page.locator("#world-select").selectOption("garden");
-  await shown(second);
   await open();
   await shown(second);
-  console.log("Verified async memory write, no change, failure, repeat, focus, switch and reload");
+  console.log("Verified async memory write, no change, failure, repeat, focus and workspace reload");
 } finally {
   await browser?.close();
   await server.close();

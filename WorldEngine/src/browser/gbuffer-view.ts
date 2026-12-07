@@ -8,7 +8,7 @@ import { drawProxyPreview } from "./proxy-preview.ts";
 import { WORLD_API, worldSocketUrl } from "./protocol.ts";
 
 const form = document.querySelector<HTMLFormElement>("#gbuffer-subscribe")!;
-const worlds = document.querySelector<HTMLSelectElement>("#gbuffer-world")!;
+const world = document.querySelector<HTMLOutputElement>("#gbuffer-world")!;
 const toggle = document.querySelector<HTMLButtonElement>("#gbuffer-connect")!;
 const status = document.querySelector<HTMLOutputElement>("#gbuffer-status")!;
 const frameInfo = document.querySelector<HTMLParagraphElement>("#gbuffer-frame")!;
@@ -134,7 +134,6 @@ function disconnect(message: string) {
   pending = undefined;
   registry = undefined;
   clearTimeout(stale);
-  worlds.disabled = !worlds.value;
   toggle.textContent = "连接";
   showStatus(message);
 }
@@ -145,11 +144,10 @@ form.addEventListener("submit", event => {
     disconnect("已断开");
     return;
   }
-  if (!worlds.value) return;
+  if (!world.value) return;
   clearFrame();
-  const peer = new WebSocket(worldSocketUrl(import.meta.env.BASE_URL, worlds.value, "gbuffer"));
+  const peer = new WebSocket(worldSocketUrl(import.meta.env.BASE_URL, world.value, "gbuffer"));
   socket = peer;
-  worlds.disabled = true;
   toggle.textContent = "断开";
   showStatus("连接中…");
   peer.binaryType = "arraybuffer";
@@ -182,31 +180,19 @@ form.addEventListener("submit", event => {
   };
 });
 
-worlds.addEventListener("change", () => {
-  clearFrame();
-  showStatus("未连接");
-});
 window.addEventListener("pagehide", () => disconnect("未连接"));
 
-async function loadWorlds() {
+async function loadWorkspace() {
   try {
     const response = await fetch(import.meta.env.BASE_URL + WORLD_API);
-    if (!response.ok) throw new Error("Could not load worlds");
-    const ids: unknown = await response.json();
-    if (!Array.isArray(ids) || !ids.every(id => typeof id === "string")) throw new Error("Invalid world list");
-    if (!ids.length) {
-      worlds.replaceChildren(new Option("没有可用世界", ""));
-      return;
-    }
-    worlds.replaceChildren(...ids.map(id => new Option(id, id)));
-    const requested = new URLSearchParams(location.search).get("world");
-    if (requested && ids.includes(requested)) worlds.value = requested;
-    worlds.disabled = false;
+    if (!response.ok) throw Error("Could not open workspace");
+    const workspace = await response.json();
+    if (workspace.pending) return showStatus("等待创建世界");
+    world.value = workspace.id;
     toggle.disabled = false;
   } catch {
-    worlds.replaceChildren(new Option("无法读取世界列表", ""));
     showStatus("请通过 WorldSplice 预览服务打开此页");
   }
 }
 
-void loadWorlds();
+void loadWorkspace();

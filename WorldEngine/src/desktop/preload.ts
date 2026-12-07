@@ -1,6 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-if (location.protocol === "file:" && location.pathname.endsWith("/projects.html"))
-  contextBridge.exposeInMainWorld("projects", {
+const history = {
     subscribe: (fn: () => void) => {
       const listener = () => fn();
       ipcRenderer.on("projects:changed", listener);
@@ -9,11 +8,17 @@ if (location.protocol === "file:" && location.pathname.endsWith("/projects.html"
       };
     },
     list: () => ipcRenderer.invoke("projects:list"),
+};
+if (location.protocol === "file:" && location.pathname.endsWith("/projects.html"))
+  contextBridge.exposeInMainWorld("projects", {
+    ...history,
     open: (id: string) => ipcRenderer.invoke("projects:open", id),
   });
 
 if (location.protocol === "http:" && location.hostname === "127.0.0.1")
   contextBridge.exposeInMainWorld("worldDesktop", {
+    ...history,
+    openRecent: (id: string) => ipcRenderer.invoke("world:open-recent", id),
     home: (create = false) => ipcRenderer.invoke("world:home", create),
   });
 

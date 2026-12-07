@@ -16,7 +16,7 @@ import { existingLibrary } from "../server/paths.ts";
 import { worldsRoot } from "../world-library.ts";
 import { isWorld, worldIdPattern } from "../server/workspace.ts";
 
-export type Project = { data: string; parent: string; world: string; folderName?: string };
+export type Project = { data: string; path: string; pending: boolean };
 export class InvalidWorld extends Error {}
 function key(path: string) {
   const real = realpathSync.native(path);
@@ -67,10 +67,14 @@ export function projectStore(home: string, resources: string, legacy: string) {
       }
     });
   }
-  function parent(folder: string): Project {
+  function parent(folder: string) {
     const path = realpathSync.native(folder);
     if (!statSync(path).isDirectory() || isWorld(path))
       throw new InvalidWorld("请选择用于存放新世界的父目录。");
+    return path;
+  }
+  // Prior releases stored chat records separately. Resolve only their data directory.
+  function dataHome(path: string) {
     let data = existingLibrary(path);
     if (!data) {
       try {
@@ -84,11 +88,11 @@ export function projectStore(home: string, resources: string, legacy: string) {
         });
       } catch {}
     }
-    return { data: data ?? home, parent: data ? worldsRoot(data) : path, world: "" };
+    return data ?? home;
   }
   function folder(path: string): Project {
     const real = validate(path);
-    return { ...parent(dirname(real)), world: basename(real) };
+    return { data: dataHome(dirname(real)), path: real, pending: false };
   }
   function sample() {
     const old = join(legacy, "workspace/worlds/falling-ball");
@@ -113,6 +117,10 @@ export function projectStore(home: string, resources: string, legacy: string) {
       };
     },
     folder,
+    target(directory: string, name: string): Project {
+      const base = parent(directory);
+      return { data: dataHome(base), path: join(base, name), pending: true };
+    },
     parent,
     sample,
     remember(path: string) {

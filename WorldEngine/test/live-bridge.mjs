@@ -43,7 +43,7 @@ const publisher = new WorldPublisher(workspace, join(project, "harness-data/worl
 await publisher.initialize(async () => world);
 await writeFile(join(workspace,"WORLD.md"),"# Online revision fixture");
 const server = await createServer({configFile:false,root:resolve("src/browser"),cacheDir:join(project,"vite"),
-  plugins:[agentApi(join(project,"WorldEngine"),()=>token)],optimizeDeps:browserDeps,logLevel:"error",
+  plugins:[agentApi(join(project,"WorldEngine"),()=>token,undefined,workspace)],optimizeDeps:browserDeps,logLevel:"error",
   server:{host:"127.0.0.1",port:0,fs:{allow:[resolve("."),project]},hmr:false}});
 await server.listen();
 const url = server.resolvedUrls.local[0];

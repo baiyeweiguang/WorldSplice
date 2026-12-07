@@ -51,7 +51,7 @@ async function launch(test) {
     await page.getByRole("heading", { name: "打开一个世界" }).waitFor();
     const workspace = async () => {
       await page.waitForURL("http://127.0.0.1:*/**");
-      await page.waitForFunction(() => document.querySelector("#world-select")?.value === "falling-ball");
+      await page.waitForFunction(() => document.querySelector("#current-world")?.value === "falling-ball");
       assert.equal(await page.evaluate(() => typeof window.projects), "undefined");
     };
     const home = async () => {
@@ -124,7 +124,7 @@ await launch(async ({ app, page, workspace, home }) => {
   );
   await open.click();
   await workspace();
-  assert.deepEqual(await page.evaluate(() => fetch("/api/worlds").then((r) => r.json())), ["falling-ball"]);
+  assert.deepEqual(await page.evaluate(() => fetch("/api/worlds").then((r) => r.json())), { id: "falling-ball", path: join(folder, "worlds", "falling-ball"), pending: false });
   assert.equal(
     await page.evaluate(() => fetch("/api/worlds/sibling/chat/status").then((r) => r.status)),
     404,
@@ -141,6 +141,25 @@ await launch(async ({ app, page, workspace, home }) => {
   };
   const items = () => page.locator(".recent").evaluateAll((buttons) => buttons.map((b) => b.title));
   assert.deepEqual(await history(), [current, example]);
+  const sidebar = page.getByRole("navigation", {name: "最近世界"}).getByRole("button");
+  const verifySidebar = async (paths) => {
+    await page.waitForFunction(expected => {
+      const buttons = Array.from(document.querySelectorAll('#library nav button'));
+      return buttons.length === expected.length && buttons.every((b, i) => b.title === expected[i])
+        && buttons[0].getAttribute("aria-current") === "page"
+        && document.querySelector("#agent-world-path")?.textContent === expected[0];
+    }, paths);
+  };
+  await verifySidebar([current, example]);
+  await sidebar.nth(1).click();
+  await verifySidebar([example, current]);
+  await sidebar.nth(1).click();
+  await verifySidebar([current, example]);
+  await external([current, sibling, example]);
+  await verifySidebar([current, sibling, example]);
+  await external([current, example]);
+  await verifySidebar([current, example]);
+  console.log("Packaged sidebar retained both same-named projects across switches and refreshed external history");
   const url = page.url();
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async (_w, msg) => {
@@ -273,7 +292,7 @@ if (env.DESKTOP_TEST_CREATE)
     const result = await (await resp).json();
     assert.equal(result.id, "my-studio", JSON.stringify(result));
     assert.ok(existsSync(join(parent, result.id, "WORLD.md")));
-    await page.waitForFunction((id) => document.querySelector("#world-select")?.value === id, result.id);
+    await page.waitForFunction((id) => document.querySelector("#current-world")?.value === id, result.id);
     assert.equal(
       JSON.parse(await readFile(join(user, "recent-worlds.json"), "utf8")).worlds[0],
       join(parent, result.id),

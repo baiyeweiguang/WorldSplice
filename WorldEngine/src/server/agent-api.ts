@@ -8,11 +8,11 @@ import { readRelease } from "../world/releases.ts";
 import { isWorld,worldIdPattern } from "./workspace.ts";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { basename, isAbsolute, relative } from "node:path";
-import { libraryConfig, worldRecords, worldsRoot } from "../world-library.ts";
+import { basename, resolve } from "node:path";
+import { worldRecords } from "../world-library.ts";
 import { RuntimeBridge } from "./runtime-bridge.ts";
 import { readModel } from "../world/assets.ts";
-import { lstat, mkdir, readdir, realpath, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
 import type { Duplex } from "node:stream";
@@ -92,15 +92,13 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
 }
 
 /** 为工作区服务注册世界 API，以及运行时、终端和 G-Buffer 的 WebSocket 路由。 */
-export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld) {
+export function agentApi(root: string, makeToken: () => string = randomUUID, initialize = createWorld, folder = process.env.WORLDSPLICE_WORLD_PATH) {
   const logins = providerLogins(join(import.meta.dirname, "provider-worker.ts"));
   const project = process.env.WORLDSPLICE_DATA_HOME || dirname(root);
-  const scoped=Boolean(process.env.WORLDSPLICE_WORLD_PARENT);
-  let current=process.env.WORLDSPLICE_WORLD_ID||"";
-  let worlds=process.env.WORLDSPLICE_WORLD_PARENT||worldsRoot(project);
-  let managing = false;
+  const workspacePath = resolve(folder || process.cwd());
+  const workspaceId = basename(workspacePath);
+  let pending = Boolean(folder) && process.env.WORLDSPLICE_CREATE_WORLD === "1";
   let mutations = 0;
-  let reload = () => {};
   const clients = new Map<WebSocket, string>();
   const agents = new Map<string, WorldAgent>();
   const bridges = new Map<string, RuntimeBridge>();
@@ -171,24 +169,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
 
   /** Recognize release-based workspaces and older worlds awaiting migration. */
   async function findWorkspace(id: string): Promise<string | undefined> {
-    if (!worldIdPattern.test(id)) return;
-    if(scoped && id!==current)return;
-    const directory=join(worlds,id);
-    return isWorld(directory)?directory:undefined;
-  }
-
-  async function listWorkspaces(): Promise<string[]> {
-    try {
-      if(scoped)return current && await findWorkspace(current)?[current]:[];
-      const entries = await readdir(worlds, { withFileTypes: true });
-      const ids = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async ({ name }) => {
-        return await findWorkspace(name) ? name : undefined;
-      }));
-      return ids.filter((id) => id !== undefined).sort();
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
-    }
+    if (!pending && id === workspaceId && worldIdPattern.test(id) && isWorld(workspacePath)) return workspacePath;
   }
 
   function busy(workspace: string) {
@@ -196,53 +177,8 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     return agent?.switching || agent?.chat?.busy || agent?.terminal?.busy || bridges.get(workspace)?.working;
   }
 
-  async function disconnect(workspace: string) {
-    const agent = agents.get(workspace);
-    await Promise.all([agent?.chat?.close(), agent?.terminal?.close()]);
-    for (const [client, cwd] of clients) if (cwd === workspace) client.terminate();
-    agents.delete(workspace);
-    bridges.delete(workspace);
-    tokens.delete(workspace);
-  }
-
-  async function manage(request: IncomingMessage, response: ServerResponse, id?: string) {
-    const input = z.object({root: z.string().min(1), next: z.string().trim().min(1).optional()}).safeParse(await readBody(request));
-    if (!input.success || input.data.root !== worlds) throw new RequestError(409, "世界目录已变化，请刷新页面。");
-    if (managing || creating || mutations > 1) throw new RequestError(409, "世界正在使用中，请稍后重试。");
-    managing = true;
-    try {
-      if (id) {
-        const workspace = await findWorkspace(id);
-        if (!workspace) throw new RequestError(404, "世界不存在。");
-        if (busy(workspace)) throw new RequestError(409, "请先结束当前世界的任务。");
-        const actual = await realpath(workspace);
-        if (relative(await realpath(worlds), actual) !== id) throw new RequestError(409, "世界路径已变化。");
-        const records = worldRecords(project, workspace);
-        await disconnect(workspace);
-        await rm(actual, {recursive:true, maxRetries:3});
-        await rm(records, {recursive:true, force:true, maxRetries:3});
-      } else {
-        if (![...agents.keys(), ...bridges.keys()].every(cwd => !busy(cwd))) throw new RequestError(409, "请先结束正在运行的世界任务。");
-        const next = input.data.next;
-        if (!next || !isAbsolute(next)) throw new RequestError(400, "请输入 worlds 根目录的绝对路径。");
-        let root: string;
-        try {
-          await mkdir(next, {recursive:true});
-          root = await realpath(next);
-        } catch { throw new RequestError(400, "无法打开或创建指定目录。"); }
-        await mkdir(join(project, "harness-data"), {recursive:true});
-        await Promise.all([...new Set([...agents.keys(), ...tokens.keys(), ...clients.values()])].map(disconnect));
-        await writeJson(libraryConfig(project), {root});
-        worlds = root;
-      }
-      json(response, 200, {root:worlds});
-      reload();
-    } finally { managing = false; }
-  }
-
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const route = (request.url ?? "").split("?")[0];
-    if (managing) throw new RequestError(409, "正在更新世界目录。");
     if (route === "/settings/models/login") {
       if (!allowRequest(request, true)) throw new RequestError(403, "本地会话访问受限");
       if (request.method !== "POST") throw new RequestError(405, "不支持的操作");
@@ -261,15 +197,6 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
         throw new RequestError(400, "无法读取或切换模型，请检查 Pi 全局配置。");
       }
       return;
-    }
-    if (route === "/settings/root" || request.method === "DELETE") {
-      if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "只接受本机预览页的请求。");
-      if (route === "/settings/root" && request.method === "GET") { json(response, 200, scoped?{root:worlds,singleWorld:true,create:!current}:{root:worlds}); return; }
-      if(scoped)throw new RequestError(409,"请从项目首页切换世界。");
-      if (route === "/settings/root" && request.method === "PUT") return manage(request, response);
-      const match = /^\/([a-z0-9][a-z0-9_-]{0,63})$/.exec(route);
-      if (request.method === "DELETE" && match) return manage(request, response, match[1]);
-      throw new RequestError(404, "未知世界接口。");
     }
     const settings=/^\/([a-z0-9_-]+)\/renderer\/preferences$/.exec(route);
     if(settings && (request.method==="GET" || request.method==="PUT")){
@@ -306,26 +233,21 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       catch(error){throw new RequestError(409,String(error));}
       return;
     }
-    const nativeCreate = /^\/([a-z0-9_-]+)\/agent\/create$/.exec(route);
-    if (request.method === "POST" && (nativeCreate || route === "/" || route === "")) {
-      if (!allowRequest(request, !nativeCreate)) throw new RequestError(403, "只接受本机预览页的请求。");
-      if (nativeCreate) {
-        const workspace = await findWorkspace(nativeCreate[1]);
-        if (!workspace || !tokens.has(workspace) || request.headers.authorization !== "Bearer " + tokens.get(workspace))
-          throw new RequestError(403, "Invalid world session");
-      }
+    if (request.method === "POST" && (route === "/" || route === "")) {
+      if (!allowRequest(request, true)) throw new RequestError(403, "只接受本机预览页的请求。");
+      if (!pending) throw new RequestError(409, "请先选择新世界的文件夹。");
       await using body = await readMessage(request);
       const input = creationInput.safeParse(body.data);
       if (!input.success || (!input.data.description && !body.attachment)) throw new RequestError(400, "请填写世界描述或添加附件。");
-      if(scoped&&current&&!nativeCreate)throw new RequestError(409,"请选择新世界的父目录。");
       if (creating) throw new RequestError(409, "正在创建另一个世界，请稍后重试。");
       creating = true;
       const controller = new AbortController();
       const disconnect = () => controller.abort();
       response.once("close", disconnect);
       try {
-        const result = await track(initialize(project, { ...(scoped&&!current&&{folderName:process.env.WORLDSPLICE_FOLDER_NAME}),description: input.data.description, attachment: body.attachment }, AbortSignal.any([controller.signal,shutdown.signal]), worlds, nativeCreate ? "terminal" : "chat"));
-        if(scoped&&!current){current=result.id;process.send?.({type:"created",id:current});}
+        const result = await track(initialize(project, { folderName: workspaceId,description: input.data.description, attachment: body.attachment }, AbortSignal.any([controller.signal,shutdown.signal]), dirname(workspacePath), "chat"));
+        pending = false;
+        process.send?.({type: "created", id: result.id});
         if (!response.destroyed) json(response, 201, result);
       }
       catch (error) {
@@ -379,7 +301,8 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     }
     if (!allowRequest(request, request.method !== "GET")) throw new RequestError(403, "只接受本机预览页的请求。");
     if (request.method === "GET" && (route === "/" || route === "")) {
-      json(response, 200, await listWorkspaces());
+      if (!pending && !await findWorkspace(workspaceId)) throw new RequestError(404, "请先打开一个世界文件夹。");
+      json(response, 200, { id: workspaceId, path: workspacePath, pending });
       return;
     }
     const [, id] = route.split("/");
@@ -582,7 +505,7 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       return;
     }
-    if (socket.destroyed || managing || dirname(workspace) !== worlds) { socket.destroy(); return; }
+    if (socket.destroyed) { socket.destroy(); return; }
     const transport=action==="gbuffer/publish" ? publishers:sockets;
     transport.handleUpgrade(request, socket, head, (client) => {
       clients.set(client, workspace);
@@ -607,7 +530,6 @@ export function agentApi(root: string, makeToken: () => string = randomUUID, ini
     busy: () => creating || mutations > 0 || publishers.clients.size > 0 || [...agents.keys(), ...bridges.keys()].some(busy),
     attach(server: HostAdapter) {
       server.httpServer?.once("listening", () => { const address = server.httpServer?.address(); if (address && typeof address !== "string") port = address.port; });
-      reload = server.reload;
       const base = `${server.base}${WORLD_API}`;
       server.httpServer?.on("upgrade", (request, socket, head) => {
         if(server.allowUpgrade && !server.allowUpgrade(request)){socket.destroy();return;}
