@@ -14,16 +14,6 @@ const user = join(temp.path, "user"),
   parent = join(temp.path, "My Worlds");
 await mkdir(parent);
 await mkdir(profile);
-const brief = {
-  title: "石桥庭院",
-  premise: "在雨后的小院里散步。",
-  goals: ["穿过石桥"],
-  layout: ["桥在小院中央"],
-  interactions: ["向前行走"],
-  acceptance: ["能够走到桥的另一端"],
-  questions: [],
-};
-let count = 0;
 const server = createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/v1/chat/completions") {
     res.writeHead(404).end();
@@ -33,7 +23,7 @@ const server = createServer(async (req, res) => {
   for await (const buf of req) raw += buf;
   const { model, messages } = JSON.parse(raw);
   const writeProof = messages.at(-1)?.role === "user" && JSON.stringify(messages.at(-1).content).includes("sandbox-proof");
-  const content = ++count === 1 ? JSON.stringify(brief) : "已收到庭院设计";
+  const content = "已收到庭院设计";
   res.setHeader("Content-Type", "text/event-stream");
   for (const [delta, finish_reason] of [
     [writeProof ? { role: "assistant", tool_calls: [{ index: 0, id: "write-proof", type: "function", function: {
@@ -74,6 +64,8 @@ const app = await _electron.launch({
 });
 try {
   const page = await app.firstWindow();
+  // The compact layout hides the recent-world sidebar below 1101 CSS pixels.
+  await page.setViewportSize({ width: 1380, height: 850 });
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ filePaths: [path] });
   }, parent);
@@ -93,7 +85,7 @@ try {
   const world = join(parent, "garden");
   assert.match(await readFile(join(world, "WORLD.md"), "utf8"), /建一座可以漫游的庭院。/);
   await page.waitForFunction(() => document.querySelector("#current-world")?.value === "garden");
-  await page.getByRole("navigation", {name: "最近世界"}).getByRole("button", {name: "garden", current: "page"}).waitFor();
+  await page.getByRole("navigation", {name: "最近世界"}).locator('button[aria-current="page"]', { hasText: "garden" }).waitFor();
   assert.ok(JSON.parse(await readFile(join(world, ".worldsplice/revisions.json"), "utf8")));
   const recent = JSON.parse(await readFile(join(user, "recent-worlds.json"), "utf8"));
   assert.equal(recent.worlds[0].toLowerCase(), world.toLowerCase());
@@ -111,8 +103,9 @@ try {
       }
       throw Error("Missing sandbox output " + name);
     }
+    await page.getByText("已收到庭院设计", { exact: true }).first().waitFor({ timeout: 90_000 });
     await page.locator("#agent-input").fill("sandbox-proof");
-    await page.locator("#agent-send").click();
+    await page.getByRole("button", { name: "发送", exact: true }).click();
     await checkOutput("chat-proof.txt", "chat");
     console.log("Chat invoked the sandboxed Pi write tool.");
     await page.locator("#agent-toggle").click();
